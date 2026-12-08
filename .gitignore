@@ -1,0 +1,18 @@
+.env
+.streamlit/secrets.toml
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.partial
+.aws/
+
+# Scraped / generated data caches (served from S3 in deploy)
+*cache*.json
+data_cache*.json
+player_data_cache*.json
+football_*cache*.json
+teams.json
+football_teams.json
+data.csv
+football_data.csv

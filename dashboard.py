@@ -17,6 +17,8 @@ import streamlit as st
 import altair as alt
 from PIL import Image
 
+from cache_storage import ensure_local_cache
+
 SCRIPT_DIR = Path(__file__).resolve().parent
 DATA_CACHE_JSON = SCRIPT_DIR / "data_cache.json"
 FOOTBALL_DATA_CACHE_JSON = SCRIPT_DIR / "football_data_cache.json"
@@ -577,6 +579,13 @@ def team_cache_path_for_season(sport: SportPageConfig, season: str) -> Path:
         # Legacy data_cache.json is the 2025-2026 scrape, not 2026-2027+.
         if season == BASKETBALL_LEGACY_CACHE_SEASON and DATA_CACHE_JSON.is_file():
             return DATA_CACHE_JSON
+        ensured = ensure_local_cache(versioned)
+        if ensured is not None and ensured.is_file():
+            return ensured
+        if season == BASKETBALL_LEGACY_CACHE_SEASON:
+            legacy_ensured = ensure_local_cache(DATA_CACHE_JSON)
+            if legacy_ensured is not None and legacy_ensured.is_file():
+                return legacy_ensured
         return versioned
 
     if sport.key == "football":
@@ -586,9 +595,17 @@ def team_cache_path_for_season(sport: SportPageConfig, season: str) -> Path:
             return versioned
         if season == DEFAULT_UI_SEASON and legacy.is_file():
             return legacy
+        ensured = ensure_local_cache(versioned)
+        if ensured is not None and ensured.is_file():
+            return ensured
+        if season == DEFAULT_UI_SEASON:
+            legacy_ensured = ensure_local_cache(legacy)
+            if legacy_ensured is not None and legacy_ensured.is_file():
+                return legacy_ensured
         return versioned
 
-    return sport.cache_path
+    ensured = ensure_local_cache(sport.cache_path)
+    return ensured if ensured is not None else sport.cache_path
 
 
 def player_cache_path_for_season(sport: SportPageConfig, season: str) -> Path | None:
@@ -603,6 +620,13 @@ def player_cache_path_for_season(sport: SportPageConfig, season: str) -> Path | 
             return versioned
         if season == DEFAULT_UI_SEASON and legacy.is_file():
             return legacy
+        ensured = ensure_local_cache(versioned)
+        if ensured is not None and ensured.is_file():
+            return ensured
+        if season == DEFAULT_UI_SEASON:
+            legacy_ensured = ensure_local_cache(legacy)
+            if legacy_ensured is not None and legacy_ensured.is_file():
+                return legacy_ensured
         return versioned
 
     # Basketball: prefer the full legacy 2025-2026 player cache when present.
@@ -611,6 +635,13 @@ def player_cache_path_for_season(sport: SportPageConfig, season: str) -> Path | 
         return PLAYER_DATA_CACHE_JSON
     if versioned.is_file():
         return versioned
+    ensured = ensure_local_cache(versioned)
+    if ensured is not None and ensured.is_file():
+        return ensured
+    if season == BASKETBALL_LEGACY_CACHE_SEASON:
+        legacy_ensured = ensure_local_cache(PLAYER_DATA_CACHE_JSON)
+        if legacy_ensured is not None and legacy_ensured.is_file():
+            return legacy_ensured
     return versioned
 
 
