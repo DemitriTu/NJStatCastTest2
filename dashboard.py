@@ -484,25 +484,37 @@ def _aggregate_player_games(games: list[dict]) -> dict[str, int] | None:
             or g.get("PTS") is not None
             or g.get("REB") is not None
             or g.get("AST") is not None
+            or g.get("STL") is not None
+            or g.get("BLK") is not None
         )
     ]
     if not completed:
         return None
     gp = 0
-    pts = reb = ast = 0
+    pts = reb = ast = stl = blk = 0
     for g in completed:
         gp_val = pd.to_numeric(g.get("GP"), errors="coerce")
         gp += int(gp_val) if pd.notna(gp_val) and float(gp_val) > 0 else 1
-        for key, bucket in (("PTS", "pts"), ("REB", "reb"), ("AST", "ast")):
+        for key, bucket in (
+            ("PTS", "pts"),
+            ("REB", "reb"),
+            ("AST", "ast"),
+            ("STL", "stl"),
+            ("BLK", "blk"),
+        ):
             val = pd.to_numeric(g.get(key), errors="coerce")
             add = int(val) if pd.notna(val) else 0
             if bucket == "pts":
                 pts += add
             elif bucket == "reb":
                 reb += add
-            else:
+            elif bucket == "ast":
                 ast += add
-    return {"GP": gp, "PTS": pts, "REB": reb, "AST": ast}
+            elif bucket == "stl":
+                stl += add
+            else:
+                blk += add
+    return {"GP": gp, "PTS": pts, "REB": reb, "AST": ast, "STL": stl, "BLK": blk}
 
 
 def _cache_file_fingerprint(cache_path: Path | None) -> tuple[str, int, int] | None:
@@ -855,6 +867,8 @@ COLUMN_HELP: dict[str, tuple[str, str]] = {
     "PPG": ("PPG", "Points per game: PTS ÷ GP."),
     "RPG": ("RPG", "Rebounds per game: REB ÷ GP."),
     "APG": ("APG", "Assists per game: AST ÷ GP."),
+    "SPG": ("SPG", "Steals per game: STL ÷ GP."),
+    "BPG": ("BPG", "Blocks per game: BLK ÷ GP."),
     "Team_Pts_Pct": (
         "Team Points %",
         "Share of team points scored by this player: (player PTS ÷ team PF) × 100. "
@@ -1557,7 +1571,7 @@ def _leaderboard_column_config(
             configs[col] = st.column_config.NumberColumn(label, help=help_text, format="%.4f")
         elif col == "Team_Pts_Pct":
             configs[col] = st.column_config.NumberColumn(label, help=help_text, format="%.1f%%")
-        elif col in ("PPG", "RPG", "APG"):
+        elif col in ("PPG", "RPG", "APG", "SPG", "BPG"):
             configs[col] = st.column_config.NumberColumn(label, help=help_text, format="%.1f")
         else:
             configs[col] = st.column_config.NumberColumn(label, help=help_text, format="%.3f")
@@ -2284,6 +2298,8 @@ def _players_frame_from_records(
             pts = float(totals["PTS"])
             reb = float(totals["REB"])
             ast = float(totals["AST"])
+            stl = float(totals["STL"])
+            blk = float(totals["BLK"])
         else:
             totals = p.get("Season_Totals") or {}
             if not isinstance(totals, dict):
@@ -2292,10 +2308,14 @@ def _players_frame_from_records(
             pts = pd.to_numeric(totals.get("PTS"), errors="coerce")
             reb = pd.to_numeric(totals.get("REB"), errors="coerce")
             ast = pd.to_numeric(totals.get("AST"), errors="coerce")
+            stl = pd.to_numeric(totals.get("STL"), errors="coerce")
+            blk = pd.to_numeric(totals.get("BLK"), errors="coerce")
             gp = float(gp) if pd.notna(gp) else None
             pts = float(pts) if pd.notna(pts) else None
             reb = float(reb) if pd.notna(reb) else None
             ast = float(ast) if pd.notna(ast) else None
+            stl = float(stl) if pd.notna(stl) else None
+            blk = float(blk) if pd.notna(blk) else None
 
         school_slug = str(p.get("School_Slug") or "").strip()
         team_pf = team_points_by_slug.get(school_slug)
@@ -2316,16 +2336,22 @@ def _players_frame_from_records(
             "PTS": int(pts) if pts is not None else None,
             "REB": int(reb) if reb is not None else None,
             "AST": int(ast) if ast is not None else None,
+            "STL": int(stl) if stl is not None else None,
+            "BLK": int(blk) if blk is not None else None,
             "Team_Pts_Pct": team_pts_pct,
         }
         if gp is not None and gp > 0:
             row["PPG"] = round(float(pts) / float(gp), 1) if pts is not None else None
             row["RPG"] = round(float(reb) / float(gp), 1) if reb is not None else None
             row["APG"] = round(float(ast) / float(gp), 1) if ast is not None else None
+            row["SPG"] = round(float(stl) / float(gp), 1) if stl is not None else None
+            row["BPG"] = round(float(blk) / float(gp), 1) if blk is not None else None
         else:
             row["PPG"] = None
             row["RPG"] = None
             row["APG"] = None
+            row["SPG"] = None
+            row["BPG"] = None
         rows.append(row)
 
     if not rows:
@@ -2346,8 +2372,8 @@ def _players_frame_from_records(
         pdf = pdf.merge(conf_map, on="School_Slug", how="left")
 
     pdf = pdf.sort_values(
-        by=["PTS", "REB", "AST", "Player"],
-        ascending=[False, False, False, True],
+        by=["PTS", "REB", "AST", "STL", "BLK", "Player"],
+        ascending=[False, False, False, False, False, True],
         na_position="last",
     ).reset_index(drop=True)
     pdf.insert(0, "Rank", range(1, len(pdf) + 1))
@@ -2933,7 +2959,7 @@ def _render_players_section(
     else:
         conferences = []
 
-    filter_col, week_col, metric_col = st.columns([2, 2, 1])
+    filter_col, week_col, mode_col, metric_col = st.columns([2, 2, 2, 1])
     with filter_col:
         selected = st.selectbox(
             "Conference",
@@ -2947,6 +2973,16 @@ def _render_players_section(
             label_to_key=week_label_to_key,
             widget_key=f"player_week_{sport.key}_{season_suffix}",
         )
+    with mode_col:
+        stat_mode = st.segmented_control(
+            "Stat view",
+            options=["Totals", "Per game"],
+            default="Totals",
+            key=f"player_stat_mode_{sport.key}_{season_suffix}",
+        )
+    if stat_mode is None:
+        stat_mode = "Totals"
+    per_game = stat_mode == "Per game"
 
     pdf = _players_frame_from_records(players, teams_df, week_key=week_key)
     if pdf is None or pdf.empty:
@@ -2964,11 +3000,35 @@ def _render_players_section(
     with metric_col:
         st.metric("Players", len(view))
 
-    week_desc = (
-        "Weekly totals from game logs in the selected week, sorted by points (PTS)."
-        if week_key
-        else "Season totals sorted by points (PTS)."
-    )
+    if not view.empty:
+        if per_game:
+            view = view.sort_values(
+                by=["PPG", "RPG", "APG", "SPG", "BPG", "Player"],
+                ascending=[False, False, False, False, False, True],
+                na_position="last",
+            ).reset_index(drop=True)
+        else:
+            view = view.sort_values(
+                by=["PTS", "REB", "AST", "STL", "BLK", "Player"],
+                ascending=[False, False, False, False, False, True],
+                na_position="last",
+            ).reset_index(drop=True)
+        view["Rank"] = range(1, len(view) + 1)
+
+    if per_game:
+        week_desc = (
+            "Weekly per-game averages from game logs in the selected week, sorted by PPG."
+            if week_key
+            else "Season per-game averages sorted by PPG."
+        )
+        stat_cols = ["GP", "PPG", "RPG", "APG", "SPG", "BPG", "Team_Pts_Pct"]
+    else:
+        week_desc = (
+            "Weekly totals from game logs in the selected week, sorted by points (PTS)."
+            if week_key
+            else "Season totals sorted by points (PTS)."
+        )
+        stat_cols = ["GP", "PTS", "REB", "AST", "STL", "BLK", "Team_Pts_Pct"]
     st.markdown(
         f'<p class="nj-section-title">Player leaderboard</p>'
         f'<p class="nj-section-desc">{week_desc}</p>',
@@ -2984,14 +3044,7 @@ def _render_players_section(
             "Conference",
             "Class",
             "Positions",
-            "GP",
-            "PTS",
-            "REB",
-            "AST",
-            "PPG",
-            "Team_Pts_Pct",
-            "RPG",
-            "APG",
+            *stat_cols,
         ]
         if c in view.columns
     ]
