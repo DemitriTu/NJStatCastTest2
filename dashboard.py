@@ -17,7 +17,7 @@ import streamlit as st
 import altair as alt
 from PIL import Image
 
-from cache_storage import ensure_local_cache
+from cache_storage import ensure_local_cache, s3_credentials_configured
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DATA_CACHE_JSON = SCRIPT_DIR / "data_cache.json"
@@ -56,10 +56,16 @@ AVAILABLE_SEASONS: tuple[str, ...] = (
     "2025-2026",
     "2026-2027",
 )
+# Preferred season when opening a sport page. Basketball 2026-2027 is not in S3 yet
+# (scrape returned no teams); football 2026-2027 is.
 DEFAULT_UI_SEASON = "2026-2027"
+BASKETBALL_DEFAULT_SEASON = "2026-2027"
+FOOTBALL_DEFAULT_SEASON = "2026-2027"
 # Unversioned basketball cache files (data_cache.json / player_data_cache.json)
-# contain the 2025-2026 season, not the current UI default.
+# contain the 2025-2026 season.
 BASKETBALL_LEGACY_CACHE_SEASON = "2025-2026"
+# Unversioned football_data_cache.json maps to the 2026-2027 S3 object.
+FOOTBALL_LEGACY_CACHE_SEASON = "2026-2027"
 
 
 @dataclass(frozen=True)
@@ -593,12 +599,12 @@ def team_cache_path_for_season(sport: SportPageConfig, season: str) -> Path:
         legacy = FOOTBALL_DATA_CACHE_JSON
         if versioned.is_file():
             return versioned
-        if season == DEFAULT_UI_SEASON and legacy.is_file():
+        if season == FOOTBALL_LEGACY_CACHE_SEASON and legacy.is_file():
             return legacy
         ensured = ensure_local_cache(versioned)
         if ensured is not None and ensured.is_file():
             return ensured
-        if season == DEFAULT_UI_SEASON:
+        if season == FOOTBALL_LEGACY_CACHE_SEASON:
             legacy_ensured = ensure_local_cache(legacy)
             if legacy_ensured is not None and legacy_ensured.is_file():
                 return legacy_ensured
@@ -606,6 +612,14 @@ def team_cache_path_for_season(sport: SportPageConfig, season: str) -> Path:
 
     ensured = ensure_local_cache(sport.cache_path)
     return ensured if ensured is not None else sport.cache_path
+
+
+def default_season_for_sport(sport: SportPageConfig) -> str:
+    if sport.key == "basketball":
+        return BASKETBALL_DEFAULT_SEASON
+    if sport.key == "football":
+        return FOOTBALL_DEFAULT_SEASON
+    return DEFAULT_UI_SEASON
 
 
 def player_cache_path_for_season(sport: SportPageConfig, season: str) -> Path | None:
@@ -618,12 +632,13 @@ def player_cache_path_for_season(sport: SportPageConfig, season: str) -> Path | 
         legacy = FOOTBALL_PLAYER_DATA_CACHE_JSON
         if versioned.is_file():
             return versioned
-        if season == DEFAULT_UI_SEASON and legacy.is_file():
+        # Unversioned football player cache is the 2025-2026 scrape.
+        if season == "2025-2026" and legacy.is_file():
             return legacy
         ensured = ensure_local_cache(versioned)
         if ensured is not None and ensured.is_file():
             return ensured
-        if season == DEFAULT_UI_SEASON:
+        if season == "2025-2026":
             legacy_ensured = ensure_local_cache(legacy)
             if legacy_ensured is not None and legacy_ensured.is_file():
                 return legacy_ensured
@@ -3409,16 +3424,18 @@ def render_sport_page(sport: SportPageConfig) -> None:
         unsafe_allow_html=True,
     )
 
+    preferred = default_season_for_sport(sport)
     default_idx = (
-        AVAILABLE_SEASONS.index(DEFAULT_UI_SEASON)
-        if DEFAULT_UI_SEASON in AVAILABLE_SEASONS
-        else len(AVAILABLE_SEASONS) - 2
+        AVAILABLE_SEASONS.index(preferred)
+        if preferred in AVAILABLE_SEASONS
+        else len(AVAILABLE_SEASONS) - 1
     )
     season = st.selectbox(
         "Season",
         options=list(AVAILABLE_SEASONS),
         index=default_idx,
-        key=f"season_{sport.key}",
+        # Bump key when defaults change so Cloud/session do not stick on an empty season.
+        key=f"season_{sport.key}_v4",
         help="Choose a season. Scraped data loads when a cache file exists for that year.",
     )
     season_suffix = _season_key(season)
@@ -3442,10 +3459,18 @@ def render_sport_page(sport: SportPageConfig) -> None:
         )
 
     if df is None:
+        if not s3_credentials_configured():
+            st.warning(
+                "No local cache and AWS credentials are not configured. "
+                "On Streamlit Cloud, add `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, "
+                "`AWS_DEFAULT_REGION`, and `NJ_S3_BUCKET` under **App settings → Secrets** "
+                "(see `.streamlit/secrets.toml.example`)."
+            )
         st.info(
             f"No {sport.label.lower()} data found for {season}. "
-            f"Run `py -3 scraper.py --sport {sport.key} --season {season}` "
-            "to populate the cache."
+            f"Use a season that has been uploaded to S3, or run "
+            f"`py -3 scraper.py --sport {sport.key} --season {season}` "
+            "and `py -3 scripts/upload_caches_to_s3.py`."
         )
         return
 
