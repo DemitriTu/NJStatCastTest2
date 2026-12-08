@@ -1,0 +1,82 @@
+# Nightly 2026-27 basketball team + player scrape → upload JSON caches to S3.
+# Streamlit Cloud reads those caches via cache_storage.py (files are gitignored).
+#
+# Required GitHub Actions secrets (Settings → Secrets and variables → Actions):
+#   AWS_ACCESS_KEY_ID
+#   AWS_SECRET_ACCESS_KEY
+# Optional:
+#   NJ_S3_BUCKET          (defaults in cache_storage.py)
+#   AWS_DEFAULT_REGION    (defaults to us-east-2)
+#
+# Schedule uses America/New_York so 03:00 stays correct across DST.
+# Scheduled workflows only run from the default branch (main).
+
+name: Nightly basketball scrape
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+      timezone: America/New_York
+  workflow_dispatch:
+    inputs:
+      season:
+        description: Season id (e.g. 2026-2027)
+        required: true
+        default: "2026-2027"
+        type: string
+      skip_players:
+        description: Only scrape/upload team standings (faster)
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: nightly-basketball
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  scrape-and-upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: ${{ secrets.AWS_DEFAULT_REGION || 'us-east-2' }}
+      NJ_S3_BUCKET: ${{ secrets.NJ_S3_BUCKET || 'njstatcast-bucket-082138019717-us-east-2-an' }}
+      SEASON: ${{ inputs.season || '2026-2027' }}
+
+    steps:
+      - name: Check AWS secrets
+        run: |
+          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then
+            echo "Missing AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY in repo Actions secrets."
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Install Playwright Chromium
+        run: python -m playwright install --with-deps chromium
+
+      - name: Scrape basketball and upload to S3
+        run: |
+          EXTRA=()
+          if [ "${{ inputs.skip_players }}" = "true" ]; then
+            EXTRA+=(--skip-players)
+          fi
+          python scripts/run_nightly_basketball.py --season "$SEASON" "${EXTRA[@]}"
