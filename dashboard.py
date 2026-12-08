@@ -17,7 +17,7 @@ import streamlit as st
 import altair as alt
 from PIL import Image
 
-from cache_storage import ensure_local_cache
+from cache_storage import ensure_local_cache, s3_credentials_configured
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DATA_CACHE_JSON = SCRIPT_DIR / "data_cache.json"
@@ -56,10 +56,16 @@ AVAILABLE_SEASONS: tuple[str, ...] = (
     "2025-2026",
     "2026-2027",
 )
+# Preferred season when opening a sport page. Basketball 2026-2027 is not in S3 yet
+# (scrape returned no teams); football 2026-2027 is.
 DEFAULT_UI_SEASON = "2026-2027"
+BASKETBALL_DEFAULT_SEASON = "2026-2027"
+FOOTBALL_DEFAULT_SEASON = "2026-2027"
 # Unversioned basketball cache files (data_cache.json / player_data_cache.json)
-# contain the 2025-2026 season, not the current UI default.
+# contain the 2025-2026 season.
 BASKETBALL_LEGACY_CACHE_SEASON = "2025-2026"
+# Unversioned football_data_cache.json maps to the 2026-2027 S3 object.
+FOOTBALL_LEGACY_CACHE_SEASON = "2026-2027"
 
 
 @dataclass(frozen=True)
@@ -550,6 +556,135 @@ def load_annotated_players(cache_path: Path | None) -> tuple[list[dict], str | N
     return _cached_annotate_players(*fp)
 
 
+def _stat_int(game: dict, key: str) -> int:
+    value = game.get(key)
+    if value is None:
+        return 0
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        num = pd.to_numeric(value, errors="coerce")
+        return int(num) if pd.notna(num) else 0
+
+
+def _game_performance_tags(game: dict) -> list[str]:
+    """Return milestone labels for a single basketball game line (any-one criteria)."""
+    if not isinstance(game, dict):
+        return []
+    pts = _stat_int(game, "PTS")
+    reb = _stat_int(game, "REB")
+    ast = _stat_int(game, "AST")
+    blk = _stat_int(game, "BLK")
+    stl = _stat_int(game, "STL")
+    threes = _stat_int(game, "3PT")
+    tags: list[str] = []
+    if pts >= 30:
+        tags.append("30+ PTS")
+    if pts + reb + ast >= 40:
+        tags.append("40+ PRA")
+    if blk >= 8:
+        tags.append("8+ BLK")
+    if stl >= 8:
+        tags.append("8+ STL")
+    if blk + stl >= 12:
+        tags.append("12+ BLK+STL")
+    if sum(1 for value in (pts, reb, ast, stl, blk) if value >= 10) >= 3:
+        tags.append("Triple-double")
+    if pts >= 5 and reb >= 5 and ast >= 5 and stl >= 5 and blk >= 5:
+        tags.append("5x5")
+    if ast >= 15:
+        tags.append("15+ AST")
+    if reb >= 20:
+        tags.append("20+ REB")
+    if threes >= 8:
+        tags.append("8+ 3PT")
+    return tags
+
+
+def _collect_week_performances(players: list[dict]) -> dict[str, list[dict]]:
+    """Group qualifying single-game performances by Week_Key."""
+    by_week: dict[str, list[dict]] = {}
+    for player in players:
+        if not isinstance(player, dict):
+            continue
+        games = player.get("Games") or []
+        if not isinstance(games, list):
+            continue
+        name = str(player.get("Name") or "").strip()
+        player_slug = str(player.get("Player_Slug") or "").strip()
+        team = str(player.get("Team") or "").strip()
+        school_slug = str(player.get("School_Slug") or "").strip()
+        for game in games:
+            if not isinstance(game, dict):
+                continue
+            tags = _game_performance_tags(game)
+            if not tags:
+                continue
+            week_key = str(game.get("Week_Key") or "").strip()
+            if not week_key:
+                continue
+            pts = _stat_int(game, "PTS")
+            reb = _stat_int(game, "REB")
+            ast = _stat_int(game, "AST")
+            stl = _stat_int(game, "STL")
+            blk = _stat_int(game, "BLK")
+            threes = _stat_int(game, "3PT")
+            row = {
+                "Week_Key": week_key,
+                "Week": game.get("Week"),
+                "Date": game.get("Date"),
+                "Player": name,
+                "Player_Slug": player_slug,
+                "Team": team,
+                "School_Slug": school_slug,
+                "Opponent": str(game.get("Opponent") or "").strip(),
+                "Opponent_Slug": str(game.get("Opponent_Slug") or "").strip() or None,
+                "Result": _game_result_label(game) or game.get("Result"),
+                "PTS": pts,
+                "REB": reb,
+                "AST": ast,
+                "STL": stl,
+                "BLK": blk,
+                "3PT": threes,
+                "Tags": ", ".join(tags),
+                "_sort_date": _parse_game_date(game.get("Date")),
+            }
+            by_week.setdefault(week_key, []).append(row)
+
+    for rows in by_week.values():
+        rows.sort(
+            key=lambda r: (
+                -int(r.get("PTS") or 0),
+                -(
+                    r["_sort_date"].timestamp()
+                    if isinstance(r.get("_sort_date"), datetime)
+                    else 0.0
+                ),
+            )
+        )
+        for row in rows:
+            row.pop("_sort_date", None)
+    return by_week
+
+
+@st.cache_data(show_spinner=False)
+def _cached_week_performances(
+    path: str, mtime_ns: int, size: int
+) -> dict[str, list[dict]]:
+    players, _ = _cached_annotate_players(path, mtime_ns, size)
+    if not players:
+        return {}
+    return _collect_week_performances(players)
+
+
+def load_week_performances(cache_path: Path | None) -> dict[str, list[dict]]:
+    """Load cached single-game performances of the week, keyed by Week_Key."""
+    fp = _cache_file_fingerprint(cache_path)
+    if fp is None:
+        return {}
+    return _cached_week_performances(*fp)
+
+
 def _week_selectbox(
     *,
     labels: list[str],
@@ -593,12 +728,12 @@ def team_cache_path_for_season(sport: SportPageConfig, season: str) -> Path:
         legacy = FOOTBALL_DATA_CACHE_JSON
         if versioned.is_file():
             return versioned
-        if season == DEFAULT_UI_SEASON and legacy.is_file():
+        if season == FOOTBALL_LEGACY_CACHE_SEASON and legacy.is_file():
             return legacy
         ensured = ensure_local_cache(versioned)
         if ensured is not None and ensured.is_file():
             return ensured
-        if season == DEFAULT_UI_SEASON:
+        if season == FOOTBALL_LEGACY_CACHE_SEASON:
             legacy_ensured = ensure_local_cache(legacy)
             if legacy_ensured is not None and legacy_ensured.is_file():
                 return legacy_ensured
@@ -606,6 +741,14 @@ def team_cache_path_for_season(sport: SportPageConfig, season: str) -> Path:
 
     ensured = ensure_local_cache(sport.cache_path)
     return ensured if ensured is not None else sport.cache_path
+
+
+def default_season_for_sport(sport: SportPageConfig) -> str:
+    if sport.key == "basketball":
+        return BASKETBALL_DEFAULT_SEASON
+    if sport.key == "football":
+        return FOOTBALL_DEFAULT_SEASON
+    return DEFAULT_UI_SEASON
 
 
 def player_cache_path_for_season(sport: SportPageConfig, season: str) -> Path | None:
@@ -618,12 +761,13 @@ def player_cache_path_for_season(sport: SportPageConfig, season: str) -> Path | 
         legacy = FOOTBALL_PLAYER_DATA_CACHE_JSON
         if versioned.is_file():
             return versioned
-        if season == DEFAULT_UI_SEASON and legacy.is_file():
+        # Unversioned football player cache is the 2025-2026 scrape.
+        if season == "2025-2026" and legacy.is_file():
             return legacy
         ensured = ensure_local_cache(versioned)
         if ensured is not None and ensured.is_file():
             return ensured
-        if season == DEFAULT_UI_SEASON:
+        if season == "2025-2026":
             legacy_ensured = ensure_local_cache(legacy)
             if legacy_ensured is not None and legacy_ensured.is_file():
                 return legacy_ensured
@@ -692,12 +836,22 @@ COLUMN_HELP: dict[str, tuple[str, str]] = {
     ),
     "Player": ("Player", "Athlete name from NJ.com roster / player page."),
     "Opponent": ("Opponent", "Opposing school from the schedule."),
+    "Date": ("Date", "Game date from NJ.com game logs."),
+    "Result": ("Result", "Win/loss and final score from the game log."),
     "Box": ("Box score", "Open the player box score assembled from game logs."),
     "Class": ("Class", "Grade/class year from the roster."),
     "Positions": ("Pos", "Listed position(s) from the roster."),
     "PTS": ("PTS", "Season points total from NJ.com game logs."),
     "REB": ("REB", "Season rebounds total from NJ.com game logs."),
     "AST": ("AST", "Season assists total from NJ.com game logs."),
+    "STL": ("STL", "Steals from NJ.com game logs."),
+    "BLK": ("BLK", "Blocks from NJ.com game logs."),
+    "3PT": ("3PT", "Three-pointers made from NJ.com game logs."),
+    "Tags": (
+        "Tags",
+        "Milestone thresholds hit in this single game "
+        "(30+ PTS, 40+ PRA, 8+ BLK/STL, triple-double, 5x5, etc.).",
+    ),
     "PPG": ("PPG", "Points per game: PTS ÷ GP."),
     "RPG": ("RPG", "Rebounds per game: REB ÷ GP."),
     "APG": ("APG", "Assists per game: AST ÷ GP."),
@@ -1386,6 +1540,7 @@ def _leaderboard_column_config(
             "Result",
             "Date",
             "Week",
+            "Tags",
         ):
             configs[col] = st.column_config.TextColumn(label, help=help_text)
         elif col in ("Rank", "Number"):
@@ -2593,6 +2748,141 @@ def _render_football_players_section(
     _ = last_updated
 
 
+def _render_performances_of_the_week(
+    sport: SportPageConfig,
+    teams_df: pd.DataFrame,
+    *,
+    season: str,
+    player_cache: Path | None,
+) -> None:
+    """Basketball-only single-game milestone performances, newest week first."""
+    if sport.key != "basketball":
+        return
+
+    by_week = load_week_performances(player_cache)
+    st.markdown(
+        '<p class="nj-section-title">Performances of the week</p>'
+        '<p class="nj-section-desc">'
+        "Single-game highlights that hit a milestone threshold "
+        "(30+ PTS, 40+ PRA, 8+ BLK/STL, triple-double, 5x5, and more). "
+        "Open Box for that game’s full box score."
+        "</p>",
+        unsafe_allow_html=True,
+    )
+    if not by_week:
+        st.info("No single-game performances of the week yet for this season.")
+        return
+
+    week_keys = sorted(by_week.keys(), key=_week_key_sort_tuple, reverse=True)
+    labels: list[str] = []
+    label_to_key: dict[str, str] = {}
+    used_labels: set[str] = set()
+    for key in week_keys:
+        rows = by_week.get(key) or []
+        base_label = str((rows[0].get("Week") if rows else None) or key)
+        label = base_label
+        if label in used_labels:
+            label = f"{base_label} ({key})"
+        used_labels.add(label)
+        labels.append(label)
+        label_to_key[label] = key
+
+    season_suffix = _season_key(season)
+    selected_label = st.selectbox(
+        "Week",
+        options=labels,
+        index=0,
+        key=f"potw_week_{sport.key}_{season_suffix}",
+        help="Show milestone performances from a single week. Defaults to the most recent week.",
+    )
+    if selected_label is None or selected_label not in label_to_key:
+        selected_label = labels[0]
+    week_key = label_to_key[selected_label]
+    rows = list(by_week.get(week_key) or [])
+    if not rows:
+        st.info("No performances for the selected week.")
+        return
+
+    display_rows: list[dict] = []
+    any_box_link = False
+    for row in rows:
+        out = dict(row)
+        school_slug = str(out.get("School_Slug") or "").strip()
+        opponent = str(out.get("Opponent") or "").strip()
+        scores = _parse_result_scores(out.get("Result"))
+        box_url = None
+        if school_slug and opponent and scores is not None:
+            pf, pa = scores
+            box_url = _game_log_detail_url(
+                sport,
+                view="boxscore",
+                season=season,
+                slug=school_slug,
+                label=opponent,
+                opp=opponent,
+                pf=pf,
+                pa=pa,
+                opp_slug=out.get("Opponent_Slug"),
+                team_label=str(out.get("Team") or school_slug),
+            )
+            any_box_link = True
+        out["Box"] = box_url
+        display_rows.append(out)
+
+    pdf = pd.DataFrame(display_rows)
+    if (
+        teams_df is not None
+        and not teams_df.empty
+        and "School_Slug" in teams_df.columns
+        and "Conference" in teams_df.columns
+        and "School_Slug" in pdf.columns
+    ):
+        conf_map = (
+            teams_df[["School_Slug", "Conference"]]
+            .dropna(subset=["School_Slug"])
+            .drop_duplicates(subset=["School_Slug"])
+        )
+        pdf = pdf.merge(conf_map, on="School_Slug", how="left")
+    if not any_box_link and "Box" in pdf.columns:
+        pdf = pdf.drop(columns=["Box"])
+
+    linked_view, link_cols = _with_player_game_log_links(
+        pdf, sport, season, link_team=True
+    )
+    if "Box" in linked_view.columns:
+        link_cols.add("Box")
+
+    display_cols = [
+        c
+        for c in [
+            "Date",
+            "Player",
+            "Team",
+            "Conference",
+            "Opponent",
+            "Result",
+            "PTS",
+            "REB",
+            "AST",
+            "STL",
+            "BLK",
+            "3PT",
+            "Tags",
+            "Box",
+        ]
+        if c in linked_view.columns
+    ]
+    st.dataframe(
+        linked_view[display_cols],
+        use_container_width=True,
+        hide_index=True,
+        column_config=_leaderboard_column_config(
+            display_cols,
+            link_cols=link_cols,
+        ),
+    )
+
+
 def _render_players_section(
     sport: SportPageConfig,
     teams_df: pd.DataFrame,
@@ -2627,6 +2917,12 @@ def _render_players_section(
         return
 
     season_suffix = _season_key(season)
+    _render_performances_of_the_week(
+        sport,
+        teams_df,
+        season=season,
+        player_cache=player_cache or sport.player_cache_path,
+    )
     week_labels, week_label_to_key = _week_options_from_players(players)
 
     if "Conference" in teams_df.columns:
@@ -3409,16 +3705,18 @@ def render_sport_page(sport: SportPageConfig) -> None:
         unsafe_allow_html=True,
     )
 
+    preferred = default_season_for_sport(sport)
     default_idx = (
-        AVAILABLE_SEASONS.index(DEFAULT_UI_SEASON)
-        if DEFAULT_UI_SEASON in AVAILABLE_SEASONS
-        else len(AVAILABLE_SEASONS) - 2
+        AVAILABLE_SEASONS.index(preferred)
+        if preferred in AVAILABLE_SEASONS
+        else len(AVAILABLE_SEASONS) - 1
     )
     season = st.selectbox(
         "Season",
         options=list(AVAILABLE_SEASONS),
         index=default_idx,
-        key=f"season_{sport.key}",
+        # Bump key when defaults change so Cloud/session do not stick on an empty season.
+        key=f"season_{sport.key}_v4",
         help="Choose a season. Scraped data loads when a cache file exists for that year.",
     )
     season_suffix = _season_key(season)
@@ -3442,10 +3740,18 @@ def render_sport_page(sport: SportPageConfig) -> None:
         )
 
     if df is None:
+        if not s3_credentials_configured():
+            st.warning(
+                "No local cache and AWS credentials are not configured. "
+                "On Streamlit Cloud, add `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, "
+                "`AWS_DEFAULT_REGION`, and `NJ_S3_BUCKET` under **App settings → Secrets** "
+                "(see `.streamlit/secrets.toml.example`)."
+            )
         st.info(
             f"No {sport.label.lower()} data found for {season}. "
-            f"Run `py -3 scraper.py --sport {sport.key} --season {season}` "
-            "to populate the cache."
+            f"Use a season that has been uploaded to S3, or run "
+            f"`py -3 scraper.py --sport {sport.key} --season {season}` "
+            "and `py -3 scripts/upload_caches_to_s3.py`."
         )
         return
 

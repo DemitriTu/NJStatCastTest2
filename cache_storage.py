@@ -146,12 +146,18 @@ def _download_s3_object(settings: S3Settings, key: str, dest: Path) -> bool:
         return False
 
 
+def s3_credentials_configured() -> bool:
+    """True when explicit access keys are available (required on Streamlit Cloud)."""
+    settings = get_s3_settings()
+    return bool(settings.access_key_id and settings.secret_access_key)
+
+
 def ensure_local_cache(path: Path | None) -> Path | None:
     """
     Return path unchanged if the file exists.
     If missing and a bucket is configured, attempt download into that path.
     Uses explicit keys from env/secrets when present; otherwise the default
-    AWS credential chain (e.g. `aws configure`).
+    AWS credential chain (e.g. `aws configure` on a local machine).
     """
     if path is None:
         return None
@@ -165,6 +171,13 @@ def ensure_local_cache(path: Path | None) -> Path | None:
     settings = get_s3_settings()
     if not settings.bucket:
         return path
+
+    if not settings.configured:
+        _warn_once(
+            "S3 bucket is set but AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY "
+            "are missing. On Streamlit Cloud, add them under App settings → Secrets.",
+            key="settings",
+        )
 
     _download_s3_object(settings, key, path)
     return path
