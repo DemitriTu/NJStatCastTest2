@@ -1,7 +1,10 @@
 """
-Scrape NJ.com high school sports standings with Playwright.
-Handles JS-rendered content and tables inside iframes.
-Optional schedule scrape for strength of schedule (SOS).
+Scrape NJ.com high school sports standings.
+
+Primary team discovery uses public school season pages (no Auth0 / hs-vgrant
+cookies). Gated conference standings pages remain as a fallback when
+NJ_COM_COOKIES is set. Schedule scrape for strength of schedule (SOS) uses
+Playwright.
 """
 
 from __future__ import annotations
@@ -12,6 +15,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -19,15 +23,35 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from difflib import get_close_matches
 from pathlib import Path
-from urllib.parse import parse_qs, urlencode, urlparse
+from threading import Lock
+from urllib.parse import parse_qs, urlencode, urlparse, unquote_plus
 
 from playwright.sync_api import Playwright, Page, sync_playwright
 
 WL_RE = re.compile(r"^(\d+)\s*-\s*(\d+)$")
 SCHEDULE_RESULT_RE = re.compile(r"^([WL])\s+(\d+)\s*-\s*(\d+)$", re.I)
+# School season pages (public, no hs-vgrant): Record + schedule scores.
+SCHOOL_RECORD_RE = re.compile(
+    r'prop-label">\s*Record:\s*</span>\s*<span class="prop-val">\s*(\d+)\s*-\s*(\d+)\s*</span>',
+    re.I,
+)
+SCHOOL_SCHEDULE_SCORE_RE = re.compile(
+    r'<span class="(?P<cls>win|loss)">(?P<wl>[WL])</span>\s*(?P<a>\d+)\s*-\s*(?P<b>\d+)',
+    re.I,
+)
+SCHOOL_SLUG_HREF_RE = re.compile(r'href="(/school/[^"/]+)"', re.I)
+HTTP_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/131.0.0.0 Safari/537.36"
+)
 SCRIPT_DIR = Path(__file__).resolve().parent
 SITE_ORIGIN = "https://highschoolsports.nj.com"
+SCHOOL_DIRECTORY_URL = f"{SITE_ORIGIN}/school"
 DEFAULT_SEASON = "2025-2026"
+DEFAULT_SCHOOL_DIR_WORKERS = 4
+# NJ.com returns HTTP 429 under bursty scrapes; pace school-page fetches.
+DEFAULT_SCHOOL_DIR_MIN_INTERVAL_SEC = 0.35
 
 NJ_BASKETBALL_CONFERENCES: tuple[str, ...] = (
     "BCSL",
@@ -179,16 +203,17 @@ def _strip_html_tags(s: str) -> str:
 
 
 def load_nj_cookies() -> list[dict]:
-    """Load NJ.com session cookies for guest-paywall bypass.
+    """Load optional NJ.com session cookies (standings-page fallback only).
+
+    Team discovery defaults to public school season pages and does not need
+    cookies. Cookies still help the gated ``/standings`` fallback and any
+    HTTP requests that benefit from a logged-in session.
 
     Sources (first match wins):
       1. NJ_COM_COOKIES env — JSON list of Playwright cookie dicts, or a raw
          Cookie header string like ``a=b; c=d``
       2. NJ_COM_COOKIES_FILE env — path to a file with the same contents
       3. ``.nj_cookies.json`` in the repo root (gitignored)
-
-    Export while logged into highschoolsports.nj.com in a normal browser
-    (DevTools → Application → Cookies, or copy the request Cookie header).
     """
     raw: str | None = None
     env_val = (os.environ.get("NJ_COM_COOKIES") or "").strip()
@@ -282,13 +307,350 @@ def nj_cookie_header(cookies: list[dict] | None = None) -> str | None:
     return "; ".join(f"{c['name']}={c['value']}" for c in cookies if c.get("name"))
 
 
+def _http_get_text(
+    url: str,
+    timeout_sec: int = 45,
+    *,
+    retries: int = 4,
+) -> str | None:
+    """GET HTML/text without requiring standings grant. Returns None on errors.
+
+    Retries on 429/5xx with exponential backoff — NJ.com rate-limits bursty scrapes.
+    """
+    headers = {
+        "User-Agent": HTTP_UA,
+        "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+    }
+    cookie_header = nj_cookie_header()
+    if cookie_header:
+        headers["Cookie"] = cookie_header
+    delay = 2.0
+    for attempt in range(max(1, retries)):
+        req = urllib.request.Request(url, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+                return resp.read().decode("utf-8", errors="replace")
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                return None
+            if exc.code in {429, 500, 502, 503, 504} and attempt + 1 < retries:
+                # Honor Retry-After when present.
+                ra = exc.headers.get("Retry-After") if exc.headers else None
+                try:
+                    sleep_for = float(ra) if ra else delay
+                except ValueError:
+                    sleep_for = delay
+                # 429 bans can linger; back off harder than generic 5xx.
+                if exc.code == 429:
+                    sleep_for = max(sleep_for, delay)
+                time.sleep(max(1.0, sleep_for))
+                delay = min(delay * 2.5, 90.0)
+                continue
+            return None
+        except (urllib.error.URLError, TimeoutError, OSError):
+            if attempt + 1 < retries:
+                time.sleep(delay)
+                delay = min(delay * 2, 30.0)
+                continue
+            return None
+    return None
+
+
+def _seed_slug_path(sport: SportSettings) -> Path:
+    if sport.key == "football":
+        return SCRIPT_DIR / "school_slugs_football.json"
+    return SCRIPT_DIR / "school_slugs_boysbasketball.json"
+
+
+def _load_cached_school_slugs(sport: SportSettings | None = None) -> list[str]:
+    """Reuse School_Slug values from seed file + local season caches."""
+    sport = sport or SPORT_SETTINGS["basketball"]
+    seen: set[str] = set()
+    out: list[str] = []
+
+    def _add(slug: str) -> None:
+        slug = (slug or "").strip()
+        if slug and slug not in seen:
+            seen.add(slug)
+            out.append(slug)
+
+    seed_path = _seed_slug_path(sport)
+    if seed_path.is_file():
+        try:
+            raw = json.loads(seed_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            raw = None
+        if isinstance(raw, list):
+            for item in raw:
+                if isinstance(item, str):
+                    _add(item)
+                elif isinstance(item, dict):
+                    _add(str(item.get("School_Slug") or item.get("slug") or ""))
+
+    patterns = (
+        "data_cache_*.json",
+        "player_data_cache_*.json",
+        sport.cache_filename,
+    )
+    if sport.key == "football":
+        patterns = (
+            "football_data_cache_*.json",
+            sport.cache_filename,
+        )
+    for pattern in patterns:
+        for path in sorted(SCRIPT_DIR.glob(pattern)):
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            rows: list = []
+            if isinstance(raw, dict):
+                for key in ("teams", "players"):
+                    val = raw.get(key)
+                    if isinstance(val, list):
+                        rows.extend(val)
+            elif isinstance(raw, list):
+                rows = raw
+            for row in rows:
+                if not isinstance(row, dict):
+                    continue
+                _add(str(row.get("School_Slug") or ""))
+    return out
+
+
+def list_school_slugs(
+    timeout_sec: int = 60,
+    sport: SportSettings | None = None,
+) -> list[str]:
+    """School slugs from the public /school directory plus local caches.
+
+    The directory needs no standings grant. Local caches fill gaps when NJ.com
+    rate-limits the directory or when the listing is incomplete.
+    """
+    seen: set[str] = set()
+    out: list[str] = []
+
+    def _add(slug: str) -> None:
+        slug = (slug or "").strip()
+        if slug and slug not in seen:
+            seen.add(slug)
+            out.append(slug)
+
+    for slug in _load_cached_school_slugs(sport):
+        _add(slug)
+
+    html = _http_get_text(SCHOOL_DIRECTORY_URL, timeout_sec=timeout_sec)
+    if html:
+        for href in SCHOOL_SLUG_HREF_RE.findall(html):
+            _add(href.rstrip("/").split("/")[-1])
+    elif not out:
+        print(
+            "scraper: school directory unavailable and no cached slugs found",
+            file=sys.stderr,
+        )
+    return out
+
+
+def _conference_from_school_season_html(html: str, sport: SportSettings) -> str:
+    seg = re.escape(sport.path_segment)
+    m = re.search(
+        rf"/{seg}/standings/season/[^\"'?]+(?:\?|&amp;)conference=([^\"'&]+)",
+        html,
+        re.I,
+    )
+    if m:
+        return unquote_plus(m.group(1).replace("+", " ")).strip()
+    m = re.search(
+        r'prop-label[^>]*>\s*League:\s*</span>\s*<span[^>]*>\s*\d+\s*-\s*\d+\s+in\s+'
+        r"([A-Za-z0-9][A-Za-z0-9 ./-]*)",
+        html,
+        re.I,
+    )
+    if m:
+        return m.group(1).split("-")[0].strip()
+    return ""
+
+
+def _pf_pa_from_school_schedule_html(html: str) -> tuple[int, int, int]:
+    """Sum PF/PA from SSR schedule cells. Scores are winner-loser on NJ.com."""
+    pf = pa = games = 0
+    for m in SCHOOL_SCHEDULE_SCORE_RE.finditer(html):
+        won = m.group("wl").upper() == "W" or m.group("cls").lower() == "win"
+        a, b = int(m.group("a")), int(m.group("b"))
+        # Winner-loser display: W team-opp, L opp-team.
+        if won:
+            team_pf, team_pa = a, b
+        else:
+            team_pf, team_pa = b, a
+        pf += team_pf
+        pa += team_pa
+        games += 1
+    return pf, pa, games
+
+
+def _parse_team_from_school_season_html(
+    html: str,
+    school_slug: str,
+    sport: SportSettings,
+) -> dict[str, str | int | float] | None:
+    """Build a standings-like row from a public school season page."""
+    if not html:
+        return None
+    if sport.path_segment == "boysbasketball":
+        if "Boys Basketball" not in html and "boys basketball" not in html.lower():
+            return None
+    elif sport.path_segment not in html:
+        return None
+
+    record = SCHOOL_RECORD_RE.search(html)
+    pf, pa, scored_games = _pf_pa_from_school_schedule_html(html)
+    if record:
+        wins, losses = int(record.group(1)), int(record.group(2))
+    elif scored_games > 0:
+        wins = losses = 0
+        for m in SCHOOL_SCHEDULE_SCORE_RE.finditer(html):
+            if m.group("wl").upper() == "W" or m.group("cls").lower() == "win":
+                wins += 1
+            else:
+                losses += 1
+    else:
+        return None
+
+    gp = wins + losses
+    if gp <= 0:
+        return None
+    if scored_games <= 0:
+        pf = pa = 0
+
+    h1 = re.search(r"<h1[^>]*>(.*?)</h1>", html, re.S | re.I)
+    team = _strip_html_tags(h1.group(1)) if h1 else ""
+    if not team:
+        team = school_slug.replace("-", " ").strip()
+    if not team:
+        return None
+
+    margin = compute_avg_margin(pf, pa, gp) if (pf or pa) else 0.0
+    win_pct = round(wins / gp, 4)
+    conference = _conference_from_school_season_html(html, sport)
+    row: dict[str, str | int | float] = {
+        "Team": team,
+        "Wins": wins,
+        "Losses": losses,
+        "GP": gp,
+        "Win_Pct": win_pct,
+        "PF": pf,
+        "PA": pa,
+        "Avg_Margin": margin,
+        "School_Slug": school_slug,
+    }
+    if conference:
+        row["Conference"] = conference
+    return row
+
+
+def scrape_teams_from_school_directory(
+    season_id: str,
+    sport: SportSettings | None = None,
+    *,
+    workers: int = DEFAULT_SCHOOL_DIR_WORKERS,
+    timeout_sec: int = 45,
+) -> list[dict]:
+    """Build team rows from public /school/{slug}/…/season pages (cookie-free).
+
+    NJ.com withholds conference standings HTML without an ``hs-vgrant`` cookie, but
+    individual school season pages (record + schedule scores + conference link)
+    remain publicly readable. This rebuilds the same team list without Auth0.
+    """
+    sport = sport or SPORT_SETTINGS["basketball"]
+    slugs = list_school_slugs(timeout_sec=max(30, timeout_sec), sport=sport)
+    if not slugs:
+        print("scraper: no school slugs from directory or local caches", file=sys.stderr)
+        return []
+
+    workers = max(1, min(workers, 8))
+    try:
+        min_interval = float(
+            os.environ.get(
+                "NJ_SCHOOL_DIR_MIN_INTERVAL_SEC",
+                str(DEFAULT_SCHOOL_DIR_MIN_INTERVAL_SEC),
+            )
+        )
+    except ValueError:
+        min_interval = DEFAULT_SCHOOL_DIR_MIN_INTERVAL_SEC
+    min_interval = max(0.0, min_interval)
+    pace_lock = Lock()
+    next_slot = {"t": 0.0}
+    print(
+        f"scraper: school-directory scrape for {sport.key} {season_id} "
+        f"({len(slugs)} schools, {workers} workers, "
+        f"min interval {min_interval:.2f}s)",
+        file=sys.stderr,
+    )
+
+    def _one(slug: str) -> tuple[str, dict | None, str]:
+        if min_interval > 0:
+            with pace_lock:
+                now = time.monotonic()
+                wait = next_slot["t"] - now
+                if wait > 0:
+                    time.sleep(wait)
+                    now = time.monotonic()
+                next_slot["t"] = now + min_interval
+        url = sport.team_season_url(season_id, slug)
+        html = _http_get_text(url, timeout_sec=timeout_sec)
+        if not html:
+            return slug, None, "fetch"
+        row = _parse_team_from_school_season_html(html, slug, sport)
+        if row:
+            return slug, row, "ok"
+        return slug, None, "empty"
+
+    merged: list[dict] = []
+    done = 0
+    fetch_fail = 0
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = {pool.submit(_one, slug): slug for slug in slugs}
+        for fut in as_completed(futures):
+            done += 1
+            try:
+                _slug, row, status = fut.result()
+            except Exception as exc:
+                fetch_fail += 1
+                slug = futures[fut]
+                print(
+                    f"scraper: school page failed for {slug}: {exc}",
+                    file=sys.stderr,
+                )
+                continue
+            if status == "fetch":
+                fetch_fail += 1
+            if row:
+                merged.append(row)
+            if done % 50 == 0 or done == len(slugs):
+                print(
+                    f"scraper: school-directory progress {done}/{len(slugs)} "
+                    f"({len(merged)} teams, {fetch_fail} fetch failures)",
+                    file=sys.stderr,
+                )
+
+    print(
+        f"scraper: school-directory found {len(merged)} teams with records "
+        f"({fetch_fail} fetch failures)",
+        file=sys.stderr,
+    )
+    if sport.key == "basketball" and 0 < len(merged) < 200:
+        print(
+            "scraper: warning — basketball team count looks low; "
+            "NJ.com may still be rate-limiting. Retry or set NJ_COM_COOKIES "
+            "for the gated standings fallback.",
+            file=sys.stderr,
+        )
+    return _dedupe_across_conferences(merged)
+
+
 def _fetch_standings_html(url: str, timeout_sec: int = 60) -> str:
     headers = {
-        "User-Agent": (
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-            "AppleWebKit/537.36 (KHTML, like Gecko) "
-            "Chrome/131.0.0.0 Safari/537.36"
-        ),
+        "User-Agent": HTTP_UA,
     }
     cookie_header = nj_cookie_header()
     if cookie_header:
@@ -1031,8 +1393,40 @@ def scrape_all_conferences(
     season_id: str = DEFAULT_SEASON,
     timeout_ms: int = 60000,
     sport: SportSettings | None = None,
+    *,
+    prefer_school_directory: bool = True,
 ) -> list[dict]:
     sport = sport or SPORT_SETTINGS["basketball"]
+
+    directory_teams: list[dict] = []
+    # Cookie-free path: school season pages are public; conference standings are gated.
+    if prefer_school_directory:
+        try:
+            workers = int(os.environ.get("NJ_SCHOOL_DIR_WORKERS", str(DEFAULT_SCHOOL_DIR_WORKERS)))
+        except ValueError:
+            workers = DEFAULT_SCHOOL_DIR_WORKERS
+        directory_teams = scrape_teams_from_school_directory(
+            season_id,
+            sport=sport,
+            workers=workers,
+        )
+        # Healthy basketball seasons have ~300+ teams; treat thin results as failure.
+        min_ok = 200 if sport.key == "basketball" else 40
+        if len(directory_teams) >= min_ok:
+            return directory_teams
+        if directory_teams:
+            print(
+                f"scraper: school-directory only found {len(directory_teams)} teams "
+                f"(expected >= {min_ok}); trying gated conference standings",
+                file=sys.stderr,
+            )
+        else:
+            print(
+                "scraper: school-directory scrape returned no teams; "
+                "falling back to gated conference standings pages",
+                file=sys.stderr,
+            )
+
     merged: list[dict] = []
     with sync_playwright() as p:
         browser, context, page = _launch_context_page(p, standings=True)
@@ -1050,7 +1444,10 @@ def scrape_all_conferences(
         finally:
             context.close()
             browser.close()
-    return _dedupe_across_conferences(merged)
+    standings_teams = _dedupe_across_conferences(merged)
+    if len(standings_teams) >= len(directory_teams):
+        return standings_teams
+    return directory_teams
 
 
 def load_teams_from_cache(path: Path) -> list[dict]:
@@ -1215,8 +1612,9 @@ def main() -> int:
 
     if not teams:
         print(
-            "No teams extracted. Check URL/page structure, or set NJ_COM_COOKIES "
-            "(logged-in NJ.com session) if standings are blocked for guests.",
+            "No teams extracted. School-directory scrape found none for this season, "
+            "and gated conference standings also returned empty "
+            "(optional NJ_COM_COOKIES still helps the standings fallback).",
             file=sys.stderr,
         )
         return 1

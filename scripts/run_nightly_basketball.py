@@ -34,7 +34,7 @@ def _run(label: str, args: list[str]) -> None:
     print(f"=== DONE {label}", flush=True)
 
 
-def _require_nonempty_teams(path: Path) -> int:
+def _require_nonempty_teams(path: Path, *, season: str) -> int:
     if not path.is_file():
         raise SystemExit(f"Team cache missing after scrape: {path}")
     try:
@@ -44,7 +44,10 @@ def _require_nonempty_teams(path: Path) -> int:
     teams = payload.get("teams") if isinstance(payload, dict) else None
     if not isinstance(teams, list) or not teams:
         raise SystemExit(
-            f"Team cache has no teams ({path}). NJ.com may not have {path.name} data yet."
+            f"Team cache has no teams ({path.name}, season {season}). "
+            "Usually means NJ.com has no school season pages for that season yet "
+            "(prefer 2025-2026 until 2026-2027 is populated). "
+            "Optional: set NJ_COM_COOKIES for the gated standings fallback."
         )
     return len(teams)
 
@@ -88,8 +91,8 @@ def main() -> int:
     )
     parser.add_argument(
         "--season",
-        default="2026-2027",
-        help="Season id (default: 2026-2027).",
+        default="2025-2026",
+        help="Season id (default: 2025-2026).",
     )
     parser.add_argument(
         "--skip-players",
@@ -129,7 +132,7 @@ def main() -> int:
             "3",
         ],
     )
-    team_count = _require_nonempty_teams(teams_cache)
+    team_count = _require_nonempty_teams(teams_cache, season=season)
     print(f"Team cache OK: {team_count} teams in {teams_cache.name}", flush=True)
 
     upload_paths = [teams_cache]

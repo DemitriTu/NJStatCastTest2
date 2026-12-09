@@ -1,13 +1,18 @@
-# Nightly 2026-27 basketball team + player scrape → upload JSON caches to S3.
+# Nightly basketball team + player scrape → upload JSON caches to S3.
 # Streamlit Cloud reads those caches via cache_storage.py (files are gitignored).
+#
+# Default season is 2025-2026 (has full NJ.com data). 2026-2027 often has no
+# teams yet and will fail with an empty cache.
 #
 # Required GitHub Actions secrets (Settings → Secrets and variables → Actions):
 #   AWS_ACCESS_KEY_ID
 #   AWS_SECRET_ACCESS_KEY
-#   NJ_COM_COOKIES          # logged-in NJ.com Cookie header or JSON cookie list
 # Optional:
+#   NJ_COM_COOKIES        # only needed if school-directory scrape fails and
+#                         # gated conference standings must be used
 #   NJ_S3_BUCKET          (defaults in cache_storage.py)
 #   AWS_DEFAULT_REGION    (defaults to us-east-2)
+#   NJ_SCHOOL_DIR_WORKERS (parallel HTTP workers for public school pages)
 #
 # Schedule uses America/New_York so 03:00 stays correct across DST.
 # Scheduled workflows only run from the default branch (main).
@@ -21,9 +26,9 @@ on:
   workflow_dispatch:
     inputs:
       season:
-        description: Season id (e.g. 2026-2027)
+        description: Season id (use 2025-2026 until 2026-2027 has standings)
         required: true
-        default: "2026-2027"
+        default: "2025-2026"
         type: string
       skip_players:
         description: Only scrape/upload team standings (faster)
@@ -48,7 +53,7 @@ jobs:
       AWS_DEFAULT_REGION: ${{ secrets.AWS_DEFAULT_REGION || 'us-east-2' }}
       NJ_S3_BUCKET: ${{ secrets.NJ_S3_BUCKET || 'njstatcast-bucket-082138019717-us-east-2-an' }}
       NJ_COM_COOKIES: ${{ secrets.NJ_COM_COOKIES }}
-      SEASON: ${{ inputs.season || '2026-2027' }}
+      SEASON: ${{ inputs.season || '2025-2026' }}
 
     steps:
       - name: Check secrets
@@ -58,8 +63,7 @@ jobs:
             exit 1
           fi
           if [ -z "$NJ_COM_COOKIES" ]; then
-            echo "Missing NJ_COM_COOKIES. Standings are guest-gated; export logged-in cookies."
-            exit 1
+            echo "NJ_COM_COOKIES unset; using public school-directory scrape (no paywall grant)."
           fi
 
       - name: Checkout
