@@ -27,7 +27,9 @@ from scraper import (
     SITE_ORIGIN,
     _strip_html_tags,
     get_sport_settings,
+    load_nj_cookies,
     load_teams_from_cache,
+    nj_cookie_header,
 )
 
 SPORT_KEY = "basketball"
@@ -78,7 +80,11 @@ def _empty_to_none(s: str | None) -> str | None:
 
 
 def fetch_html(url: str, timeout_sec: int = 60) -> str:
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    headers = {"User-Agent": USER_AGENT}
+    cookie_header = nj_cookie_header()
+    if cookie_header:
+        headers["Cookie"] = cookie_header
+    req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
         return resp.read().decode("utf-8", "replace")
 
@@ -91,12 +97,29 @@ def fetch_html_playwright(url: str, timeout_ms: int) -> str:
                 user_agent=USER_AGENT,
                 viewport={"width": 1400, "height": 900},
             )
+            cookies = load_nj_cookies()
+            if cookies:
+                try:
+                    context.add_cookies(cookies)
+                except Exception as exc:
+                    print(f"player_scraper: failed to apply cookies: {exc}", file=sys.stderr)
             page = context.new_page()
 
             def _route(route):
                 req = route.request
                 u = req.url
-                if any(s in u for s in BLOCKED_URL_SUBSTRINGS):
+                # Keep Piano available; player pages can also be gated.
+                blocked = tuple(
+                    s
+                    for s in BLOCKED_URL_SUBSTRINGS
+                    if s
+                    not in {
+                        "tinypass.com",
+                        "googletagmanager.com",
+                        "google-analytics.com",
+                    }
+                )
+                if any(s in u for s in blocked):
                     return route.abort()
                 if req.resource_type in ("image", "font", "media"):
                     return route.abort()

@@ -6,6 +6,8 @@ __pycache__/
 venv/
 *.partial
 .aws/
+.nj_cookies.json
+.nj_cookies.txt
 
 # Scraped / generated data caches (served from S3 in deploy)
 *cache*.json

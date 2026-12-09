@@ -1,0 +1,8 @@
+[
+  {
+    "name": "YOUR_SESSION_COOKIE_NAME",
+    "value": "YOUR_SESSION_COOKIE_VALUE",
+    "domain": ".nj.com",
+    "path": "/"
+  }
+]

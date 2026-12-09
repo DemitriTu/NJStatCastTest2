@@ -130,6 +130,19 @@ BLOCKED_URL_SUBSTRINGS = (
     "i.matheranalytics",
 )
 
+# Standings hydration now depends on Piano / tag-manager bootstrapping. Keep ad
+# network noise blocked, but allow those scripts so placeholder tables can fill.
+STANDINGS_BLOCKED_URL_SUBSTRINGS = tuple(
+    s
+    for s in BLOCKED_URL_SUBSTRINGS
+    if s
+    not in {
+        "tinypass.com",
+        "googletagmanager.com",
+        "google-analytics.com",
+    }
+)
+
 
 def get_sport_settings(sport: str) -> SportSettings:
     key = (sport or "basketball").strip().lower()
@@ -165,32 +178,139 @@ def _strip_html_tags(s: str) -> str:
     return re.sub(r"<[^>]+>", "", s or "").replace("\n", " ").strip()
 
 
+def load_nj_cookies() -> list[dict]:
+    """Load NJ.com session cookies for guest-paywall bypass.
+
+    Sources (first match wins):
+      1. NJ_COM_COOKIES env — JSON list of Playwright cookie dicts, or a raw
+         Cookie header string like ``a=b; c=d``
+      2. NJ_COM_COOKIES_FILE env — path to a file with the same contents
+      3. ``.nj_cookies.json`` in the repo root (gitignored)
+
+    Export while logged into highschoolsports.nj.com in a normal browser
+    (DevTools → Application → Cookies, or copy the request Cookie header).
+    """
+    raw: str | None = None
+    env_val = (os.environ.get("NJ_COM_COOKIES") or "").strip()
+    if env_val:
+        raw = env_val
+    else:
+        file_env = (os.environ.get("NJ_COM_COOKIES_FILE") or "").strip()
+        candidates: list[Path] = []
+        if file_env:
+            candidates.append(Path(file_env))
+        candidates.append(SCRIPT_DIR / ".nj_cookies.json")
+        for path in candidates:
+            try:
+                if path.is_file():
+                    raw = path.read_text(encoding="utf-8").strip()
+                    if raw:
+                        break
+            except OSError:
+                continue
+    if not raw:
+        return []
+    return _parse_nj_cookie_payload(raw)
+
+
+def _parse_nj_cookie_payload(raw: str) -> list[dict]:
+    text = raw.strip()
+    if not text:
+        return []
+    if text[0] in "[{":
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"Invalid NJ_COM_COOKIES JSON: {exc}") from exc
+        if isinstance(data, dict) and "cookies" in data:
+            data = data["cookies"]
+        if not isinstance(data, list):
+            raise ValueError("NJ_COM_COOKIES JSON must be a list of cookie objects.")
+        out: list[dict] = []
+        for item in data:
+            if not isinstance(item, dict):
+                continue
+            name = str(item.get("name") or "").strip()
+            value = item.get("value")
+            if not name or value is None:
+                continue
+            cookie = {
+                "name": name,
+                "value": str(value),
+                "domain": str(item.get("domain") or ".nj.com"),
+                "path": str(item.get("path") or "/"),
+            }
+            if item.get("expires") is not None:
+                try:
+                    cookie["expires"] = float(item["expires"])
+                except (TypeError, ValueError):
+                    pass
+            if "httpOnly" in item:
+                cookie["httpOnly"] = bool(item["httpOnly"])
+            if "secure" in item:
+                cookie["secure"] = bool(item["secure"])
+            if item.get("sameSite") in {"Strict", "Lax", "None"}:
+                cookie["sameSite"] = item["sameSite"]
+            out.append(cookie)
+        return out
+
+    # Raw Cookie header: "name=value; name2=value2"
+    out = []
+    for part in text.split(";"):
+        part = part.strip()
+        if not part or "=" not in part:
+            continue
+        name, value = part.split("=", 1)
+        name = name.strip()
+        if not name:
+            continue
+        out.append(
+            {
+                "name": name,
+                "value": value.strip(),
+                "domain": ".nj.com",
+                "path": "/",
+            }
+        )
+    return out
+
+
+def nj_cookie_header(cookies: list[dict] | None = None) -> str | None:
+    cookies = cookies if cookies is not None else load_nj_cookies()
+    if not cookies:
+        return None
+    return "; ".join(f"{c['name']}={c['value']}" for c in cookies if c.get("name"))
+
+
 def _fetch_standings_html(url: str, timeout_sec: int = 60) -> str:
-    req = urllib.request.Request(
-        url,
-        headers={
-            "User-Agent": (
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/120.0.0.0 Safari/537.36"
-            ),
-        },
-    )
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/131.0.0.0 Safari/537.36"
+        ),
+    }
+    cookie_header = nj_cookie_header()
+    if cookie_header:
+        headers["Cookie"] = cookie_header
+    req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
         return resp.read().decode("utf-8", "replace")
 
 
 def _extract_rows_from_standings_html(html: str, sport: SportSettings) -> list[dict[str, str | int | float]]:
-    """Parse team rows from server-rendered standings HTML (before ad JS replaces cells)."""
+    """Parse team rows from standings HTML (SSR or hydrated markup)."""
     rows_out: list[dict[str, str | int | float]] = []
     seg = re.escape(sport.path_segment)
     link_pat = re.compile(
-        rf'href="/school/([^/]+)/{seg}/[^"]*"[^>]*>([^<]+)</a>',
+        rf'href="/school/([^/]+)/{seg}(?:/[^"]*)?"[^>]*>([^<]+)</a>',
         re.I,
     )
     for tr_html in re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S | re.I):
         tr_lower = tr_html.lower()
-        if "group-header" in tr_lower or "hs-offer" in tr_lower:
+        # Placeholder ad shells use hs-offer with em-dashes; real hydrated rows may
+        # keep that class, so only skip division headers here.
+        if "group-header" in tr_lower:
             continue
         link_m = link_pat.search(tr_html)
         if not link_m:
@@ -272,7 +392,8 @@ def _extract_rows_from_table_html(
         for r in range(n):
             row = trs.nth(r)
             cls = (row.get_attribute("class") or "").lower()
-            if "hs-offer" in cls or "group-header" in cls:
+            # Division headers only. Hydrated standings may retain hs-offer class.
+            if "group-header" in cls:
                 continue
             tds = row.locator("td, th")
             m = tds.count()
@@ -293,7 +414,7 @@ def _extract_rows_from_table_html(
             if pf is None or pa is None:
                 continue
             team = texts[0].replace("\n", " ").strip()
-            if not team or team.upper() in ("TEAM", "SCHOOL"):
+            if not team or team.upper() in ("TEAM", "SCHOOL") or team in {"—", "-", "–"}:
                 continue
             margin = compute_avg_margin(pf, pa, gp)
             first_cell = row.locator("td").first
@@ -361,6 +482,14 @@ def _route_handler(route):
     return route.continue_()
 
 
+def _standings_route_handler(route):
+    """Block ad networks on standings pages, but keep Piano/GTM for table hydration."""
+    u = route.request.url
+    if any(s in u for s in STANDINGS_BLOCKED_URL_SUBSTRINGS):
+        return route.abort()
+    return route.continue_()
+
+
 def _schedule_route_handler(route):
     """Block ads/analytics plus heavy assets on schedule pages (faster loads; DOM text unchanged)."""
     req = route.request
@@ -372,19 +501,73 @@ def _schedule_route_handler(route):
     return route.continue_()
 
 
-def _launch_context_page(p: Playwright):
+def _launch_context_page(p: Playwright, *, standings: bool = False):
     browser = p.chromium.launch(headless=True)
     context = browser.new_context(
         user_agent=(
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
             "AppleWebKit/537.36 (KHTML, like Gecko) "
-            "Chrome/120.0.0.0 Safari/537.36"
+            "Chrome/131.0.0.0 Safari/537.36"
         ),
         viewport={"width": 1400, "height": 900},
     )
+    cookies = load_nj_cookies()
+    if cookies:
+        try:
+            # Playwright requires a URL origin before adding host-only cookies.
+            context.add_cookies(cookies)
+            print(
+                f"scraper: loaded {len(cookies)} NJ.com cookie(s) for authenticated scrape",
+                file=sys.stderr,
+            )
+        except Exception as exc:
+            print(f"scraper: failed to apply NJ.com cookies: {exc}", file=sys.stderr)
+    elif standings:
+        print(
+            "scraper: no NJ_COM_COOKIES set; standings may stay empty for guests",
+            file=sys.stderr,
+        )
     page = context.new_page()
-    page.route("**/*", _route_handler)
+    page.route("**/*", _standings_route_handler if standings else _route_handler)
     return browser, context, page
+
+
+def _wait_for_standings_rows(page: Page, timeout_ms: int) -> bool:
+    """Wait until hydrated standings expose school links (not just placeholders)."""
+    wait_ms = max(5000, min(timeout_ms, 60000))
+    try:
+        page.wait_for_selector("table a[href*='/school/']", timeout=wait_ms)
+        return True
+    except Exception:
+        return False
+
+
+def _click_overall_standings_tab(page: Page) -> None:
+    """Some seasons hide Overall behind a tab; clicking can force a re-render."""
+    for label in ("Overall", "By Division"):
+        try:
+            btn = page.get_by_role("button", name=label)
+            if btn.count() > 0:
+                btn.first.click(timeout=2000)
+                page.wait_for_timeout(1200)
+        except Exception:
+            continue
+
+
+def _collect_standings_rows_from_page(page: Page, sport: SportSettings) -> list[dict]:
+    all_rows: list[dict] = []
+    for frame in page.frames:
+        try:
+            all_rows.extend(_extract_rows_from_table_html(frame, sport))
+        except Exception:
+            continue
+    if all_rows:
+        return all_rows
+    # Fallback: parse current HTML after hydration.
+    try:
+        return _extract_rows_from_standings_html(page.content(), sport)
+    except Exception:
+        return []
 
 
 def _scrape_standings_page(
@@ -404,20 +587,21 @@ def _scrape_standings_page(
 
     page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
     try:
-        page.wait_for_load_state("networkidle", timeout=min(timeout_ms, 45000))
+        page.wait_for_selector("table", timeout=min(timeout_ms, 30000))
     except Exception:
         pass
-    page.wait_for_timeout(1500)
-    try:
-        page.wait_for_selector("table", timeout=timeout_ms)
-    except Exception:
-        pass
-    all_rows: list[dict] = []
-    for frame in page.frames:
+    _click_overall_standings_tab(page)
+    hydrated = _wait_for_standings_rows(page, timeout_ms)
+    if not hydrated:
+        # One more settle pass for slow JS.
         try:
-            all_rows.extend(_extract_rows_from_table_html(frame, sport))
+            page.wait_for_load_state("networkidle", timeout=min(timeout_ms, 20000))
         except Exception:
-            continue
+            pass
+        page.wait_for_timeout(2000)
+        _wait_for_standings_rows(page, min(timeout_ms, 15000))
+
+    all_rows = _collect_standings_rows_from_page(page, sport)
     return _dedupe_within_page(all_rows)
 
 
@@ -687,12 +871,21 @@ def _schedule_worker(
             user_agent=(
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                 "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/120.0.0.0 Safari/537.36"
+                "Chrome/131.0.0.0 Safari/537.36"
             ),
             viewport={"width": 1400, "height": 900},
         )
+        cookies = load_nj_cookies()
+        if cookies:
+            try:
+                context.add_cookies(cookies)
+            except Exception as exc:
+                print(
+                    f"scraper: worker{worker_id} cookie apply failed: {exc}",
+                    file=sys.stderr,
+                )
         page = context.new_page()
-        page.route("**/*", _schedule_route_handler)
+        page.route("**/*", _standings_route_handler)
         try:
             total = len(slugs)
             for n, slug in enumerate(slugs, start=1):
@@ -812,7 +1005,7 @@ def scrape_standings(
     sport: SportSettings | None = None,
 ) -> list[dict[str, str | int | float]]:
     with sync_playwright() as p:
-        browser, context, page = _launch_context_page(p)
+        browser, context, page = _launch_context_page(p, standings=True)
         try:
             rows = _scrape_standings_page(page, url, timeout_ms, sport)
         finally:
@@ -833,7 +1026,7 @@ def scrape_all_conferences(
     sport = sport or SPORT_SETTINGS["basketball"]
     merged: list[dict] = []
     with sync_playwright() as p:
-        browser, context, page = _launch_context_page(p)
+        browser, context, page = _launch_context_page(p, standings=True)
         try:
             for conf in sport.conferences:
                 url = sport.conference_standings_url(season_id, conf)
@@ -1012,7 +1205,11 @@ def main() -> int:
         teams = scrape_all_conferences(args.season, sport=sport)
 
     if not teams:
-        print("No teams extracted. Check URL or page structure.", file=sys.stderr)
+        print(
+            "No teams extracted. Check URL/page structure, or set NJ_COM_COOKIES "
+            "(logged-in NJ.com session) if standings are blocked for guests.",
+            file=sys.stderr,
+        )
         return 1
 
     if args.skip_schedule:
