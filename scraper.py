@@ -534,7 +534,8 @@ def _launch_context_page(p: Playwright, *, standings: bool = False):
 
 def _wait_for_standings_rows(page: Page, timeout_ms: int) -> bool:
     """Wait until hydrated standings expose school links (not just placeholders)."""
-    wait_ms = max(5000, min(timeout_ms, 60000))
+    # Cap hard — empty/gated pages should fail fast, not burn 60s+ per conference.
+    wait_ms = max(3000, min(timeout_ms, 20000))
     try:
         page.wait_for_selector("table a[href*='/school/']", timeout=wait_ms)
         return True
@@ -548,8 +549,8 @@ def _click_overall_standings_tab(page: Page) -> None:
         try:
             btn = page.get_by_role("button", name=label)
             if btn.count() > 0:
-                btn.first.click(timeout=2000)
-                page.wait_for_timeout(1200)
+                btn.first.click(timeout=1500)
+                page.wait_for_timeout(800)
         except Exception:
             continue
 
@@ -577,29 +578,30 @@ def _scrape_standings_page(
     sport: SportSettings | None = None,
 ) -> list[dict]:
     sport = sport or SPORT_SETTINGS["basketball"]
+    http_timeout = max(10, min(timeout_ms // 1000, 20))
     try:
-        html = _fetch_standings_html(url, timeout_sec=max(30, timeout_ms // 1000))
+        html = _fetch_standings_html(url, timeout_sec=http_timeout)
         http_rows = _extract_rows_from_standings_html(html, sport)
         if http_rows:
             return _dedupe_within_page(http_rows)
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         print(f"scraper: HTTP standings fetch failed for {url!r}: {e}", file=sys.stderr)
 
-    page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
+    goto_ms = max(15000, min(timeout_ms, 45000))
     try:
-        page.wait_for_selector("table", timeout=min(timeout_ms, 30000))
+        page.goto(url, wait_until="domcontentloaded", timeout=goto_ms)
+    except Exception as e:
+        print(f"scraper: page.goto timed out/failed for {url!r}: {e}", file=sys.stderr)
+        return []
+    try:
+        page.wait_for_selector("table", timeout=min(goto_ms, 15000))
     except Exception:
         pass
     _click_overall_standings_tab(page)
-    hydrated = _wait_for_standings_rows(page, timeout_ms)
+    hydrated = _wait_for_standings_rows(page, min(timeout_ms, 20000))
     if not hydrated:
-        # One more settle pass for slow JS.
-        try:
-            page.wait_for_load_state("networkidle", timeout=min(timeout_ms, 20000))
-        except Exception:
-            pass
-        page.wait_for_timeout(2000)
-        _wait_for_standings_rows(page, min(timeout_ms, 15000))
+        page.wait_for_timeout(1500)
+        _wait_for_standings_rows(page, 8000)
 
     all_rows = _collect_standings_rows_from_page(page, sport)
     return _dedupe_within_page(all_rows)
@@ -683,14 +685,21 @@ def scrape_schedule_games(
 ) -> list[dict]:
     """Completed and scheduled games from the team season schedule table."""
     url = team_season_url(season_id, school_slug, sport)
-    page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
+    goto_ms = max(10000, min(timeout_ms, 45000))
     try:
-        page.wait_for_load_state("networkidle", timeout=min(timeout_ms, 28000))
-    except Exception:
-        pass
-    page.wait_for_timeout(800)
+        page.goto(url, wait_until="domcontentloaded", timeout=goto_ms)
+    except Exception as e:
+        print(
+            f"scraper: schedule goto failed for {school_slug}: {e}",
+            file=sys.stderr,
+        )
+        return []
+    page.wait_for_timeout(500)
     try:
-        page.wait_for_selector("tr:has(a[href*='/game/'])", timeout=min(timeout_ms, 18000))
+        page.wait_for_selector(
+            "tr:has(a[href*='/game/'])",
+            timeout=min(timeout_ms, 12000),
+        )
     except Exception:
         pass
     rows = page.locator("tr:has(a[href*='/game/'])")

@@ -115,7 +115,19 @@ def main() -> int:
 
     _run(
         "team scraper",
-        [py, "scraper.py", "--sport", "basketball", "--season", season],
+        [
+            py,
+            "scraper.py",
+            "--sport",
+            "basketball",
+            "--season",
+            season,
+            # Fail slow pages faster; continue other teams/conferences.
+            "--schedule-timeout-ms",
+            "35000",
+            "--schedule-workers",
+            "3",
+        ],
     )
     team_count = _require_nonempty_teams(teams_cache)
     print(f"Team cache OK: {team_count} teams in {teams_cache.name}", flush=True)
@@ -133,6 +145,10 @@ def main() -> int:
                 str(teams_cache),
                 "--cache-out",
                 str(players_cache),
+                "--timeout-ms",
+                "60000",
+                "--workers",
+                "3",
             ],
         )
         if not players_cache.is_file():

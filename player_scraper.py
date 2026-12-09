@@ -126,9 +126,10 @@ def fetch_html_playwright(url: str, timeout_ms: int) -> str:
                 return route.continue_()
 
             page.route("**/*", _route)
-            page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
+            goto_ms = max(10000, min(timeout_ms, 45000))
+            page.goto(url, wait_until="domcontentloaded", timeout=goto_ms)
             try:
-                page.wait_for_selector("table", timeout=min(timeout_ms, 15000))
+                page.wait_for_selector("table", timeout=min(goto_ms, 10000))
             except Exception:
                 pass
             return page.content()
@@ -137,11 +138,19 @@ def fetch_html_playwright(url: str, timeout_ms: int) -> str:
 
 
 def fetch_html_with_fallback(url: str, timeout_ms: int) -> str:
+    http_timeout = max(10, min(timeout_ms // 1000, 25))
     try:
-        return fetch_html(url, timeout_sec=max(30, timeout_ms // 1000))
+        return fetch_html(url, timeout_sec=http_timeout)
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         print(f"player_scraper: HTTP failed for {url!r}: {e}; trying Playwright", file=sys.stderr)
-        return fetch_html_playwright(url, timeout_ms)
+        try:
+            return fetch_html_playwright(url, timeout_ms)
+        except Exception as pw_exc:
+            print(
+                f"player_scraper: Playwright also failed for {url!r}: {pw_exc}",
+                file=sys.stderr,
+            )
+            return ""
 
 
 def _cell_texts(tr_html: str) -> list[str]:
