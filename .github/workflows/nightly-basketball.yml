@@ -54,12 +54,15 @@ env:
   NJ_S3_BUCKET: ${{ secrets.NJ_S3_BUCKET || 'njstatcast-bucket-082138019717-us-east-2-an' }}
   NJ_COM_COOKIES: ${{ secrets.NJ_COM_COOKIES }}
   SEASON: ${{ inputs.season || '2025-2026' }}
-  # Conservative pacing for NJ.com
-  NJ_SCHOOL_DIR_WORKERS: "2"
-  NJ_SCHOOL_DIR_MIN_INTERVAL_SEC: "0.85"
+  # Conservative pacing for NJ.com (~200 reqs before 429 without cool-downs)
+  NJ_SCHOOL_SLUG_SOURCE: "seed"
+  NJ_SCHOOL_DIR_WORKERS: "1"
+  NJ_SCHOOL_DIR_MIN_INTERVAL_SEC: "1.5"
+  NJ_SCHOOL_DIR_RETRY_ROUNDS: "2"
+  NJ_RATE_LIMIT_COOLDOWN_SEC: "180"
   NJ_SCHEDULE_WORKERS: "2"
-  NJ_PLAYER_WORKERS: "2"
-  NJ_PLAYER_MIN_INTERVAL_SEC: "0.75"
+  NJ_PLAYER_WORKERS: "1"
+  NJ_PLAYER_MIN_INTERVAL_SEC: "1.0"
 
 jobs:
   teams:

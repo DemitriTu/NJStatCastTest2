@@ -49,9 +49,13 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 SITE_ORIGIN = "https://highschoolsports.nj.com"
 SCHOOL_DIRECTORY_URL = f"{SITE_ORIGIN}/school"
 DEFAULT_SEASON = "2025-2026"
-DEFAULT_SCHOOL_DIR_WORKERS = 2
+DEFAULT_SCHOOL_DIR_WORKERS = 1
 # NJ.com returns HTTP 429 under bursty scrapes; pace school-page fetches.
-DEFAULT_SCHOOL_DIR_MIN_INTERVAL_SEC = 0.85
+DEFAULT_SCHOOL_DIR_MIN_INTERVAL_SEC = 1.5
+# After a 429 burst, pause all HTTP briefly so later schools can succeed.
+DEFAULT_RATE_LIMIT_COOLDOWN_SEC = 180.0
+_RATE_LIMIT_LOCK = Lock()
+_RATE_LIMIT_UNTIL = 0.0
 
 NJ_BASKETBALL_CONFERENCES: tuple[str, ...] = (
     "BCSL",
@@ -307,11 +311,42 @@ def nj_cookie_header(cookies: list[dict] | None = None) -> str | None:
     return "; ".join(f"{c['name']}={c['value']}" for c in cookies if c.get("name"))
 
 
+def _rate_limit_cooldown_sec() -> float:
+    try:
+        return max(
+            30.0,
+            float(os.environ.get("NJ_RATE_LIMIT_COOLDOWN_SEC", str(DEFAULT_RATE_LIMIT_COOLDOWN_SEC))),
+        )
+    except ValueError:
+        return DEFAULT_RATE_LIMIT_COOLDOWN_SEC
+
+
+def _note_rate_limited(seconds: float | None = None) -> None:
+    """Block subsequent HTTP until ``seconds`` elapse (shared across threads)."""
+    global _RATE_LIMIT_UNTIL
+    pause = _rate_limit_cooldown_sec() if seconds is None else max(1.0, seconds)
+    with _RATE_LIMIT_LOCK:
+        _RATE_LIMIT_UNTIL = max(_RATE_LIMIT_UNTIL, time.monotonic() + pause)
+        remaining = max(0.0, _RATE_LIMIT_UNTIL - time.monotonic())
+    print(
+        f"scraper: NJ.com rate limit — pausing ~{remaining:.0f}s before more requests",
+        file=sys.stderr,
+    )
+
+
+def _wait_if_rate_limited() -> None:
+    with _RATE_LIMIT_LOCK:
+        until = _RATE_LIMIT_UNTIL
+    wait = until - time.monotonic()
+    if wait > 0:
+        time.sleep(wait)
+
+
 def _http_get_text(
     url: str,
     timeout_sec: int = 45,
     *,
-    retries: int = 4,
+    retries: int = 5,
 ) -> str | None:
     """GET HTML/text without requiring standings grant. Returns None on errors.
 
@@ -324,8 +359,9 @@ def _http_get_text(
     cookie_header = nj_cookie_header()
     if cookie_header:
         headers["Cookie"] = cookie_header
-    delay = 2.0
+    delay = 3.0
     for attempt in range(max(1, retries)):
+        _wait_if_rate_limited()
         req = urllib.request.Request(url, headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
@@ -334,23 +370,25 @@ def _http_get_text(
             if exc.code == 404:
                 return None
             if exc.code in {429, 500, 502, 503, 504} and attempt + 1 < retries:
-                # Honor Retry-After when present.
                 ra = exc.headers.get("Retry-After") if exc.headers else None
                 try:
                     sleep_for = float(ra) if ra else delay
                 except ValueError:
                     sleep_for = delay
-                # 429 bans can linger; back off harder than generic 5xx.
                 if exc.code == 429:
+                    # Global cool-down so sibling workers don't keep hammering.
+                    _note_rate_limited(max(sleep_for, _rate_limit_cooldown_sec()))
                     sleep_for = max(sleep_for, delay)
                 time.sleep(max(1.0, sleep_for))
-                delay = min(delay * 2.5, 90.0)
+                delay = min(delay * 2.0, 120.0)
                 continue
+            if exc.code == 429:
+                _note_rate_limited()
             return None
         except (urllib.error.URLError, TimeoutError, OSError):
             if attempt + 1 < retries:
                 time.sleep(delay)
-                delay = min(delay * 2, 30.0)
+                delay = min(delay * 2, 60.0)
                 continue
             return None
     return None
@@ -422,10 +460,11 @@ def list_school_slugs(
     timeout_sec: int = 60,
     sport: SportSettings | None = None,
 ) -> list[str]:
-    """School slugs from the public /school directory plus local caches.
+    """School slugs from seed/caches, optionally merged with /school directory.
 
-    The directory needs no standings grant. Local caches fill gaps when NJ.com
-    rate-limits the directory or when the listing is incomplete.
+    Set ``NJ_SCHOOL_SLUG_SOURCE=seed`` (Actions default) to skip the public
+    directory listing and only hit known basketball school pages — saves rate
+    limit budget for real teams.
     """
     seen: set[str] = set()
     out: list[str] = []
@@ -439,10 +478,31 @@ def list_school_slugs(
     for slug in _load_cached_school_slugs(sport):
         _add(slug)
 
+    source = (os.environ.get("NJ_SCHOOL_SLUG_SOURCE") or "all").strip().lower()
+    if source in {"seed", "cache", "seed-only", "seed_only"}:
+        if not out:
+            print(
+                "scraper: NJ_SCHOOL_SLUG_SOURCE=seed but no seed/cache slugs found",
+                file=sys.stderr,
+            )
+        else:
+            print(
+                f"scraper: using seed/cache slugs only ({len(out)}); "
+                "skipping /school directory",
+                file=sys.stderr,
+            )
+        return out
+
     html = _http_get_text(SCHOOL_DIRECTORY_URL, timeout_sec=timeout_sec)
     if html:
+        before = len(out)
         for href in SCHOOL_SLUG_HREF_RE.findall(html):
             _add(href.rstrip("/").split("/")[-1])
+        print(
+            f"scraper: school directory added {len(out) - before} slugs "
+            f"(total {len(out)})",
+            file=sys.stderr,
+        )
     elif not out:
         print(
             "scraper: school directory unavailable and no cached slugs found",
@@ -579,7 +639,7 @@ def scrape_teams_from_school_directory(
         min_interval = DEFAULT_SCHOOL_DIR_MIN_INTERVAL_SEC
     min_interval = max(0.0, min_interval)
     pace_lock = Lock()
-    next_slot = {"t": 0.0}
+    next_slot: dict[str, float] = {"t": 0.0, "interval": min_interval}
     print(
         f"scraper: school-directory scrape for {sport.key} {season_id} "
         f"({len(slugs)} schools, {workers} workers, "
@@ -587,15 +647,20 @@ def scrape_teams_from_school_directory(
         file=sys.stderr,
     )
 
-    def _one(slug: str) -> tuple[str, dict | None, str]:
-        if min_interval > 0:
-            with pace_lock:
+    def _pace() -> None:
+        interval = next_slot["interval"]
+        if interval <= 0:
+            return
+        with pace_lock:
+            now = time.monotonic()
+            wait = next_slot["t"] - now
+            if wait > 0:
+                time.sleep(wait)
                 now = time.monotonic()
-                wait = next_slot["t"] - now
-                if wait > 0:
-                    time.sleep(wait)
-                    now = time.monotonic()
-                next_slot["t"] = now + min_interval
+            next_slot["t"] = now + interval
+
+    def _one(slug: str) -> tuple[str, dict | None, str]:
+        _pace()
         url = sport.team_season_url(season_id, slug)
         html = _http_get_text(url, timeout_sec=timeout_sec)
         if not html:
@@ -605,37 +670,63 @@ def scrape_teams_from_school_directory(
             return slug, row, "ok"
         return slug, None, "empty"
 
-    merged: list[dict] = []
-    done = 0
-    fetch_fail = 0
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = {pool.submit(_one, slug): slug for slug in slugs}
-        for fut in as_completed(futures):
-            done += 1
-            try:
-                _slug, row, status = fut.result()
-            except Exception as exc:
-                fetch_fail += 1
+    def _run_batch(batch: list[str], *, label: str) -> tuple[list[dict], list[str]]:
+        found: list[dict] = []
+        failed: list[str] = []
+        done = 0
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = {pool.submit(_one, slug): slug for slug in batch}
+            for fut in as_completed(futures):
+                done += 1
                 slug = futures[fut]
-                print(
-                    f"scraper: school page failed for {slug}: {exc}",
-                    file=sys.stderr,
-                )
-                continue
-            if status == "fetch":
-                fetch_fail += 1
-            if row:
-                merged.append(row)
-            if done % 50 == 0 or done == len(slugs):
-                print(
-                    f"scraper: school-directory progress {done}/{len(slugs)} "
-                    f"({len(merged)} teams, {fetch_fail} fetch failures)",
-                    file=sys.stderr,
-                )
+                try:
+                    _slug, row, status = fut.result()
+                except Exception as exc:
+                    failed.append(slug)
+                    print(
+                        f"scraper: school page failed for {slug}: {exc}",
+                        file=sys.stderr,
+                    )
+                    continue
+                if status == "fetch":
+                    failed.append(slug)
+                elif row:
+                    found.append(row)
+                if done % 50 == 0 or done == len(batch):
+                    print(
+                        f"scraper: {label} progress {done}/{len(batch)} "
+                        f"({len(found)} teams, {len(failed)} fetch failures)",
+                        file=sys.stderr,
+                    )
+        return found, failed
+
+    next_slot["interval"] = min_interval
+    merged, failed_slugs = _run_batch(slugs, label="school-directory")
+
+    # NJ.com often trips around ~200 requests; cool down and retry failures.
+    retry_rounds = int(os.environ.get("NJ_SCHOOL_DIR_RETRY_ROUNDS", "2"))
+    for round_i in range(1, max(0, retry_rounds) + 1):
+        if not failed_slugs:
+            break
+        cooldown = _rate_limit_cooldown_sec()
+        print(
+            f"scraper: {len(failed_slugs)} school fetches failed; "
+            f"cooling {cooldown:.0f}s then retry round {round_i}/{retry_rounds}",
+            file=sys.stderr,
+        )
+        _note_rate_limited(cooldown)
+        _wait_if_rate_limited()
+        # Slow down further on retry passes.
+        next_slot["interval"] = max(min_interval, min_interval * (1.0 + 0.5 * round_i))
+        extra, failed_slugs = _run_batch(
+            failed_slugs,
+            label=f"school-directory-retry-{round_i}",
+        )
+        merged.extend(extra)
 
     print(
         f"scraper: school-directory found {len(merged)} teams with records "
-        f"({fetch_fail} fetch failures)",
+        f"({len(failed_slugs)} still failing)",
         file=sys.stderr,
     )
     if sport.key == "basketball" and 0 < len(merged) < 200:

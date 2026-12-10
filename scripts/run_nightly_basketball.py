@@ -139,10 +139,13 @@ def main() -> int:
 
     # Conservative defaults for Actions (override via env).
     schedule_workers = os.environ.get("NJ_SCHEDULE_WORKERS", "2")
-    player_workers = os.environ.get("NJ_PLAYER_WORKERS", "2")
-    os.environ.setdefault("NJ_SCHOOL_DIR_WORKERS", "2")
-    os.environ.setdefault("NJ_SCHOOL_DIR_MIN_INTERVAL_SEC", "0.85")
-    os.environ.setdefault("NJ_PLAYER_MIN_INTERVAL_SEC", "0.75")
+    player_workers = os.environ.get("NJ_PLAYER_WORKERS", "1")
+    os.environ.setdefault("NJ_SCHOOL_SLUG_SOURCE", "seed")
+    os.environ.setdefault("NJ_SCHOOL_DIR_WORKERS", "1")
+    os.environ.setdefault("NJ_SCHOOL_DIR_MIN_INTERVAL_SEC", "1.5")
+    os.environ.setdefault("NJ_SCHOOL_DIR_RETRY_ROUNDS", "2")
+    os.environ.setdefault("NJ_RATE_LIMIT_COOLDOWN_SEC", "180")
+    os.environ.setdefault("NJ_PLAYER_MIN_INTERVAL_SEC", "1.0")
 
     upload_paths: list[Path] = []
 
