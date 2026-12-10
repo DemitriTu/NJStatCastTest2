@@ -56,6 +56,22 @@ PLAYER_HREF_RE = re.compile(
     re.I,
 )
 STAT_KEYS = ("2PT", "3PT", "FTM", "FTA", "PTS", "REB", "AST", "BLK", "STL", "GP")
+# NJ.com game logs insert FT% between FTA and PTS; career rows omit it.
+# Always map by header name when possible so extra columns don't shift stats.
+STAT_HEADER_ALIASES = {
+    "2PT": "2PT",
+    "2P": "2PT",
+    "3PT": "3PT",
+    "3P": "3PT",
+    "FTM": "FTM",
+    "FTA": "FTA",
+    "PTS": "PTS",
+    "REB": "REB",
+    "AST": "AST",
+    "BLK": "BLK",
+    "STL": "STL",
+    "GP": "GP",
+}
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -297,10 +313,34 @@ def _parse_opponent_field(raw: str) -> tuple[str, bool | None]:
 
 
 def _stats_from_cells(cells: list[str], start_idx: int) -> dict[str, int | None]:
+    """Legacy positional map (career table: no FT% column)."""
     out: dict[str, int | None] = {}
     for i, key in enumerate(STAT_KEYS):
         idx = start_idx + i
         out[key] = _parse_int(cells[idx]) if idx < len(cells) else None
+    return out
+
+
+def _stat_header_index_map(header_cells: list[str]) -> dict[str, int] | None:
+    """Map STAT_KEYS to column indexes from a header row. Ignores FT% etc."""
+    index_map: dict[str, int] = {}
+    for i, raw in enumerate(header_cells):
+        token = re.sub(r"\s+", "", str(raw or "").strip().upper())
+        key = STAT_HEADER_ALIASES.get(token)
+        if key and key not in index_map:
+            index_map[key] = i
+    if "PTS" not in index_map or "REB" not in index_map:
+        return None
+    return index_map
+
+
+def _stats_from_header_map(
+    cells: list[str], index_map: dict[str, int]
+) -> dict[str, int | None]:
+    out: dict[str, int | None] = {}
+    for key in STAT_KEYS:
+        idx = index_map.get(key)
+        out[key] = _parse_int(cells[idx]) if idx is not None and idx < len(cells) else None
     return out
 
 
@@ -319,6 +359,7 @@ def parse_player_page_html(html: str, season_id: str, base: dict) -> dict | None
             player["Name"] = name
 
     # Season totals from Career Stats table row matching season_id
+    # Career headers are Season,2PT,...,PTS,REB,... (no FT%).
     season_totals: dict[str, int | None] | None = None
     for tr_html in re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S | re.I):
         cells = _cell_texts(tr_html)
@@ -326,7 +367,9 @@ def parse_player_page_html(html: str, season_id: str, base: dict) -> dict | None
             season_totals = _stats_from_cells(cells, 1)
             break
 
-    # Game log: section titled "{season} Game Log" through Season Totals footer
+    # Game log: section titled "{season} Game Log" through Season Totals footer.
+    # Current NJ.com game-log headers include FT% between FTA and PTS — map by
+    # header name so PTS/REB/AST are not shifted into neighboring columns.
     games: list[dict] = []
     section_re = re.compile(
         rf"{re.escape(season_id)}\s+Game Log(.*?)Season Totals",
@@ -334,17 +377,34 @@ def parse_player_page_html(html: str, season_id: str, base: dict) -> dict | None
     )
     section_m = section_re.search(html)
     if section_m:
+        header_map: dict[str, int] | None = None
         for tr_html in re.findall(r"<tr[^>]*>(.*?)</tr>", section_m.group(1), re.S | re.I):
             cells = _cell_texts(tr_html)
-            if len(cells) < 13:
+            if len(cells) < 11:
                 continue
             if cells[0].strip().lower() == "date":
+                header_map = _stat_header_index_map(cells)
                 continue
             date = _empty_to_none(cells[0])
             opponent_raw = cells[1]
             opponent, home = _parse_opponent_field(opponent_raw)
             result = _empty_to_none(cells[2])
-            stats = _stats_from_cells(cells, 3)
+            if header_map is not None:
+                stats = _stats_from_header_map(cells, header_map)
+            else:
+                # Fallback: older pages without FT% (13 cols after date/opp/result).
+                stats = _stats_from_cells(cells, 3)
+                # If an FT%-shaped blank/percent sits where PTS should be and the
+                # next cell looks like points, shift — last-resort heuristic.
+                if (
+                    len(cells) >= 14
+                    and stats.get("PTS") in (0, None)
+                    and isinstance(stats.get("REB"), int)
+                    and stats["REB"] >= 10
+                ):
+                    shifted = _stats_from_cells(cells, 4)
+                    if isinstance(shifted.get("PTS"), int) and shifted["PTS"] >= 5:
+                        stats = shifted
             if not date or not opponent:
                 continue
             games.append(
@@ -383,6 +443,113 @@ def player_has_games(player: dict) -> bool:
     if not isinstance(gp, int) or gp <= 0:
         return False
     return True
+
+
+def _shooting_points(game: dict) -> int | None:
+    twos = game.get("2PT")
+    threes = game.get("3PT")
+    ftm = game.get("FTM")
+    if not all(isinstance(v, int) for v in (twos, threes, ftm)):
+        return None
+    return 2 * int(twos) + 3 * int(threes) + int(ftm)
+
+
+def repair_shifted_game_stats(game: dict) -> bool:
+    """Fix game rows where FT% shifted PTS→REB→AST→BLK→STL→GP.
+
+    Returns True if the game dict was mutated.
+    """
+    if not isinstance(game, dict):
+        return False
+    pts = game.get("PTS")
+    reb = game.get("REB")
+    computed = _shooting_points(game)
+    if computed is None or not isinstance(reb, int):
+        return False
+    if computed < 5:
+        return False
+    # Corrupted patterns after ignoring FT%:
+    # 1) PTS blank/0 and REB holds actual points
+    # 2) PTS holds FT% (0–100) and REB holds actual points
+    pts_missing = pts in (0, None)
+    pts_looks_like_ft_pct = (
+        isinstance(pts, int)
+        and 0 < pts <= 100
+        and abs(int(reb) - computed) <= 3
+        and int(reb) >= 5
+        and int(pts) != int(reb)
+        and abs(int(pts) - computed) > 3
+    )
+    reb_holds_points = abs(int(reb) - computed) <= 3
+    if not reb_holds_points:
+        return False
+    if not (pts_missing or pts_looks_like_ft_pct):
+        return False
+    game["PTS"] = int(reb)
+    game["REB"] = game.get("AST") if isinstance(game.get("AST"), int) else 0
+    game["AST"] = game.get("BLK") if isinstance(game.get("BLK"), int) else 0
+    game["BLK"] = game.get("STL") if isinstance(game.get("STL"), int) else 0
+    game["STL"] = game.get("GP") if isinstance(game.get("GP"), int) else 0
+    # Per-game rows should be GP=1; positional bug stored STL there.
+    game["GP"] = 1
+    return True
+
+
+def repair_player_cache_shifted_stats(path: Path) -> tuple[int, int]:
+    """Repair FT%-shift corruption in an existing player cache. Returns (players, games)."""
+    payload = load_player_cache(path)
+    players = payload.get("players") or []
+    fixed_players = 0
+    fixed_games = 0
+    for player in players:
+        if not isinstance(player, dict):
+            continue
+        games = player.get("Games") or []
+        if not isinstance(games, list):
+            continue
+        touched = False
+        for game in games:
+            if repair_shifted_game_stats(game):
+                fixed_games += 1
+                touched = True
+        if touched:
+            fixed_players += 1
+            # Prefer recomputing season totals from repaired games when career
+            # totals were never stored separately / look inconsistent.
+            totals = player.get("Season_Totals") or {}
+            game_pts = sum(
+                int(g["PTS"])
+                for g in games
+                if isinstance(g, dict) and isinstance(g.get("PTS"), int)
+            )
+            total_pts = totals.get("PTS")
+            if not isinstance(total_pts, int) or abs(int(total_pts) - game_pts) > max(
+                20, int(0.15 * max(game_pts, 1))
+            ):
+                rebuilt = {k: None for k in STAT_KEYS}
+                rebuilt["GP"] = sum(
+                    int(g["GP"])
+                    for g in games
+                    if isinstance(g, dict) and isinstance(g.get("GP"), int)
+                ) or len(games)
+                for key in STAT_KEYS:
+                    if key == "GP":
+                        continue
+                    vals = [
+                        int(g[key])
+                        for g in games
+                        if isinstance(g, dict) and isinstance(g.get(key), int)
+                    ]
+                    rebuilt[key] = sum(vals) if vals else None
+                player["Season_Totals"] = rebuilt
+    if fixed_games:
+        save_player_cache(
+            path,
+            season=str(payload.get("season") or DEFAULT_SEASON),
+            players=players,
+        )
+        # Preserve last_updated-ish by rewriting payload fully via save.
+    return fixed_players, fixed_games
 
 
 def load_player_cache(path: Path) -> dict:

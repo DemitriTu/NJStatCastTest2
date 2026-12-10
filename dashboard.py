@@ -2412,6 +2412,21 @@ def _filter_players(pdf: pd.DataFrame, conference: str | None) -> pd.DataFrame:
     return view
 
 
+def _filter_players_by_search(pdf: pd.DataFrame, query: str | None) -> pd.DataFrame:
+    """Case-insensitive substring match on player name and team."""
+    q = (query or "").strip().lower()
+    if not q or pdf.empty:
+        return pdf
+    mask = pd.Series(False, index=pdf.index)
+    for col in ("Player", "Team"):
+        if col not in pdf.columns:
+            continue
+        mask = mask | pdf[col].astype(str).str.lower().str.contains(
+            q, regex=False, na=False
+        )
+    return pdf.loc[mask].copy()
+
+
 def _football_position_groups(positions: str | None, fallback: str | None = None) -> set[str]:
     """Map roster position codes to all applicable UI position groups."""
     if not positions or not str(positions).strip():
@@ -2685,6 +2700,13 @@ def _render_football_players_section(
 
     week_labels, week_label_to_key = _week_options_from_players(players)
 
+    search_query = st.text_input(
+        "Search players",
+        value="",
+        placeholder="Search by player or team name…",
+        key=f"player_search_{sport.key}_{season_suffix}",
+    )
+
     filter_col, position_col, stat_col, week_col, metric_col = st.columns([2, 2, 2, 2, 1])
     with filter_col:
         selected_conf = st.selectbox(
@@ -2733,6 +2755,10 @@ def _render_football_players_section(
         return
 
     view = _filter_football_players(pdf, selected_conf, selected_pos)
+    view = _filter_players_by_search(view, search_query)
+    if not view.empty and "Rank" in view.columns:
+        view = view.reset_index(drop=True)
+        view["Rank"] = range(1, len(view) + 1)
     with metric_col:
         st.metric("Players", len(view))
 
@@ -2753,7 +2779,9 @@ def _render_football_players_section(
     )
 
     display_cols = [c for c in _football_display_columns(selected_stat) if c in view.columns]
-    if view.empty and selected_conf != ALL_CONFERENCES:
+    if view.empty and (search_query or "").strip():
+        st.warning(f"No players match “{(search_query or '').strip()}”.")
+    elif view.empty and selected_conf != ALL_CONFERENCES:
         st.warning(f"No players found for conference: {selected_conf}")
     if view.empty:
         linked_view, link_cols = view, set()
@@ -2959,6 +2987,13 @@ def _render_players_section(
     else:
         conferences = []
 
+    search_query = st.text_input(
+        "Search players",
+        value="",
+        placeholder="Search by player or team name…",
+        key=f"player_search_{sport.key}_{season_suffix}",
+    )
+
     filter_col, week_col, mode_col, metric_col = st.columns([2, 2, 2, 1])
     with filter_col:
         selected = st.selectbox(
@@ -2997,6 +3032,7 @@ def _render_players_section(
         return
 
     view = _filter_players(pdf, selected)
+    view = _filter_players_by_search(view, search_query)
     with metric_col:
         st.metric("Players", len(view))
 
@@ -3048,7 +3084,9 @@ def _render_players_section(
         ]
         if c in view.columns
     ]
-    if view.empty and selected != ALL_CONFERENCES:
+    if view.empty and (search_query or "").strip():
+        st.warning(f"No players match “{(search_query or '').strip()}”.")
+    elif view.empty and selected != ALL_CONFERENCES:
         st.warning(f"No players found for conference: {selected}")
     if view.empty:
         linked_view, link_cols = view, set()
