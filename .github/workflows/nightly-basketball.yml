@@ -6,11 +6,12 @@
 # Required GitHub Actions secrets:
 #   AWS_ACCESS_KEY_ID
 #   AWS_SECRET_ACCESS_KEY
+# Optional but recommended:
+#   NJ_COM_COOKIES        # logged-in Cookie header — primary standings path
 # Optional:
-#   NJ_COM_COOKIES
 #   NJ_S3_BUCKET          (defaults in cache_storage.py)
 #   AWS_DEFAULT_REGION    (defaults to us-east-2)
-#   NJ_SCHOOL_DIR_WORKERS / NJ_SCHOOL_DIR_MIN_INTERVAL_SEC
+#   NJ_PREFER_SCHOOL_DIRECTORY  # set "1" to use heavy public school scrape first
 #   NJ_PLAYER_WORKERS / NJ_PLAYER_MIN_INTERVAL_SEC
 #
 # Schedule: teams at 03:00 ET; players job waits ~20m after teams succeeds.
@@ -54,15 +55,11 @@ env:
   NJ_S3_BUCKET: ${{ secrets.NJ_S3_BUCKET || 'njstatcast-bucket-082138019717-us-east-2-an' }}
   NJ_COM_COOKIES: ${{ secrets.NJ_COM_COOKIES }}
   SEASON: ${{ inputs.season || '2025-2026' }}
-  # Conservative pacing for NJ.com (~200 reqs before 429 without cool-downs)
-  NJ_SCHOOL_SLUG_SOURCE: "seed"
-  NJ_SCHOOL_DIR_WORKERS: "1"
-  NJ_SCHOOL_DIR_MIN_INTERVAL_SEC: "1.5"
-  NJ_SCHOOL_DIR_RETRY_ROUNDS: "2"
-  NJ_RATE_LIMIT_COOLDOWN_SEC: "180"
+  # Standings-first (cookies). School-directory is fallback only.
+  NJ_PREFER_SCHOOL_DIRECTORY: "0"
   NJ_SCHEDULE_WORKERS: "2"
-  NJ_PLAYER_WORKERS: "1"
-  NJ_PLAYER_MIN_INTERVAL_SEC: "1.0"
+  NJ_PLAYER_WORKERS: "2"
+  NJ_PLAYER_MIN_INTERVAL_SEC: "0.75"
 
 jobs:
   teams:
@@ -77,7 +74,7 @@ jobs:
             exit 1
           fi
           if [ -z "$NJ_COM_COOKIES" ]; then
-            echo "NJ_COM_COOKIES unset; using public school-directory scrape (no paywall grant)."
+            echo "Warning: NJ_COM_COOKIES unset. Conference standings are gated; scrape may be empty."
           fi
 
       - name: Checkout

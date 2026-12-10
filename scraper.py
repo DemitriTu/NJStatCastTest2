@@ -1,10 +1,11 @@
 """
 Scrape NJ.com high school sports standings.
 
-Primary team discovery uses public school season pages (no Auth0 / hs-vgrant
-cookies). Gated conference standings pages remain as a fallback when
-NJ_COM_COOKIES is set. Schedule scrape for strength of schedule (SOS) uses
-Playwright.
+Primary team discovery uses gated conference standings pages. Preferred auth:
+attach to your open Chrome via NJ_CHROME_CDP / --chrome-cdp (see
+scripts/start_chrome_debug.ps1). Cookie files (.nj_cookies.json) are a fallback.
+Public school-directory scrape is opt-in only (NJ_PREFER_SCHOOL_DIRECTORY=1).
+Schedule scrape for SOS uses Playwright (school pages are public).
 """
 
 from __future__ import annotations
@@ -49,13 +50,9 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 SITE_ORIGIN = "https://highschoolsports.nj.com"
 SCHOOL_DIRECTORY_URL = f"{SITE_ORIGIN}/school"
 DEFAULT_SEASON = "2025-2026"
-DEFAULT_SCHOOL_DIR_WORKERS = 1
+DEFAULT_SCHOOL_DIR_WORKERS = 2
 # NJ.com returns HTTP 429 under bursty scrapes; pace school-page fetches.
-DEFAULT_SCHOOL_DIR_MIN_INTERVAL_SEC = 1.5
-# After a 429 burst, pause all HTTP briefly so later schools can succeed.
-DEFAULT_RATE_LIMIT_COOLDOWN_SEC = 180.0
-_RATE_LIMIT_LOCK = Lock()
-_RATE_LIMIT_UNTIL = 0.0
+DEFAULT_SCHOOL_DIR_MIN_INTERVAL_SEC = 0.85
 
 NJ_BASKETBALL_CONFERENCES: tuple[str, ...] = (
     "BCSL",
@@ -207,17 +204,16 @@ def _strip_html_tags(s: str) -> str:
 
 
 def load_nj_cookies() -> list[dict]:
-    """Load optional NJ.com session cookies (standings-page fallback only).
-
-    Team discovery defaults to public school season pages and does not need
-    cookies. Cookies still help the gated ``/standings`` fallback and any
-    HTTP requests that benefit from a logged-in session.
+    """Load NJ.com session cookies for gated conference standings.
 
     Sources (first match wins):
       1. NJ_COM_COOKIES env — JSON list of Playwright cookie dicts, or a raw
          Cookie header string like ``a=b; c=d``
       2. NJ_COM_COOKIES_FILE env — path to a file with the same contents
       3. ``.nj_cookies.json`` in the repo root (gitignored)
+
+    Export while logged into highschoolsports.nj.com (DevTools → Cookies, or
+    copy the request Cookie header). Needs a valid ``hs-vgrant`` when possible.
     """
     raw: str | None = None
     env_val = (os.environ.get("NJ_COM_COOKIES") or "").strip()
@@ -311,46 +307,15 @@ def nj_cookie_header(cookies: list[dict] | None = None) -> str | None:
     return "; ".join(f"{c['name']}={c['value']}" for c in cookies if c.get("name"))
 
 
-def _rate_limit_cooldown_sec() -> float:
-    try:
-        return max(
-            30.0,
-            float(os.environ.get("NJ_RATE_LIMIT_COOLDOWN_SEC", str(DEFAULT_RATE_LIMIT_COOLDOWN_SEC))),
-        )
-    except ValueError:
-        return DEFAULT_RATE_LIMIT_COOLDOWN_SEC
-
-
-def _note_rate_limited(seconds: float | None = None) -> None:
-    """Block subsequent HTTP until ``seconds`` elapse (shared across threads)."""
-    global _RATE_LIMIT_UNTIL
-    pause = _rate_limit_cooldown_sec() if seconds is None else max(1.0, seconds)
-    with _RATE_LIMIT_LOCK:
-        _RATE_LIMIT_UNTIL = max(_RATE_LIMIT_UNTIL, time.monotonic() + pause)
-        remaining = max(0.0, _RATE_LIMIT_UNTIL - time.monotonic())
-    print(
-        f"scraper: NJ.com rate limit — pausing ~{remaining:.0f}s before more requests",
-        file=sys.stderr,
-    )
-
-
-def _wait_if_rate_limited() -> None:
-    with _RATE_LIMIT_LOCK:
-        until = _RATE_LIMIT_UNTIL
-    wait = until - time.monotonic()
-    if wait > 0:
-        time.sleep(wait)
-
-
 def _http_get_text(
     url: str,
     timeout_sec: int = 45,
     *,
-    retries: int = 5,
+    retries: int = 4,
 ) -> str | None:
     """GET HTML/text without requiring standings grant. Returns None on errors.
 
-    Retries on 429/5xx with exponential backoff — NJ.com rate-limits bursty scrapes.
+    Retries on 429/5xx with short exponential backoff.
     """
     headers = {
         "User-Agent": HTTP_UA,
@@ -359,9 +324,8 @@ def _http_get_text(
     cookie_header = nj_cookie_header()
     if cookie_header:
         headers["Cookie"] = cookie_header
-    delay = 3.0
+    delay = 2.0
     for attempt in range(max(1, retries)):
-        _wait_if_rate_limited()
         req = urllib.request.Request(url, headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
@@ -375,20 +339,14 @@ def _http_get_text(
                     sleep_for = float(ra) if ra else delay
                 except ValueError:
                     sleep_for = delay
-                if exc.code == 429:
-                    # Global cool-down so sibling workers don't keep hammering.
-                    _note_rate_limited(max(sleep_for, _rate_limit_cooldown_sec()))
-                    sleep_for = max(sleep_for, delay)
-                time.sleep(max(1.0, sleep_for))
-                delay = min(delay * 2.0, 120.0)
+                time.sleep(max(0.5, min(sleep_for, 15.0)))
+                delay = min(delay * 2.0, 15.0)
                 continue
-            if exc.code == 429:
-                _note_rate_limited()
             return None
         except (urllib.error.URLError, TimeoutError, OSError):
             if attempt + 1 < retries:
                 time.sleep(delay)
-                delay = min(delay * 2, 60.0)
+                delay = min(delay * 2, 15.0)
                 continue
             return None
     return None
@@ -460,11 +418,11 @@ def list_school_slugs(
     timeout_sec: int = 60,
     sport: SportSettings | None = None,
 ) -> list[str]:
-    """School slugs from seed/caches, optionally merged with /school directory.
+    """School slugs from seed/caches merged with the public /school directory.
 
-    Set ``NJ_SCHOOL_SLUG_SOURCE=seed`` (Actions default) to skip the public
-    directory listing and only hit known basketball school pages — saves rate
-    limit budget for real teams.
+    Directory pass picks up newly added schools; seed/cache fills gaps if the
+    directory request fails. Set ``NJ_SCHOOL_SLUG_SOURCE=seed`` to skip the
+    directory listing.
     """
     seen: set[str] = set()
     out: list[str] = []
@@ -703,30 +661,9 @@ def scrape_teams_from_school_directory(
     next_slot["interval"] = min_interval
     merged, failed_slugs = _run_batch(slugs, label="school-directory")
 
-    # NJ.com often trips around ~200 requests; cool down and retry failures.
-    retry_rounds = int(os.environ.get("NJ_SCHOOL_DIR_RETRY_ROUNDS", "2"))
-    for round_i in range(1, max(0, retry_rounds) + 1):
-        if not failed_slugs:
-            break
-        cooldown = _rate_limit_cooldown_sec()
-        print(
-            f"scraper: {len(failed_slugs)} school fetches failed; "
-            f"cooling {cooldown:.0f}s then retry round {round_i}/{retry_rounds}",
-            file=sys.stderr,
-        )
-        _note_rate_limited(cooldown)
-        _wait_if_rate_limited()
-        # Slow down further on retry passes.
-        next_slot["interval"] = max(min_interval, min_interval * (1.0 + 0.5 * round_i))
-        extra, failed_slugs = _run_batch(
-            failed_slugs,
-            label=f"school-directory-retry-{round_i}",
-        )
-        merged.extend(extra)
-
     print(
         f"scraper: school-directory found {len(merged)} teams with records "
-        f"({len(failed_slugs)} still failing)",
+        f"({len(failed_slugs)} fetch failures)",
         file=sys.stderr,
     )
     if sport.key == "basketball" and 0 < len(merged) < 200:
@@ -954,7 +891,94 @@ def _schedule_route_handler(route):
     return route.continue_()
 
 
+DEFAULT_CHROME_CDP = "http://127.0.0.1:9333"
+
+
+def chrome_cdp_endpoint() -> str | None:
+    """Return CDP URL if set (e.g. http://127.0.0.1:9333), else None."""
+    raw = (os.environ.get("NJ_CHROME_CDP") or "").strip()
+    return raw or None
+
+
+def _cdp_browser_identity(cdp: str) -> str:
+    """Read /json/version Browser field (e.g. 'Chrome/131.0.0.0')."""
+    version_url = cdp.rstrip("/") + "/json/version"
+    try:
+        with urllib.request.urlopen(version_url, timeout=5) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="replace"))
+        return str(data.get("Browser") or data.get("User-Agent") or "")
+    except Exception as exc:
+        raise RuntimeError(
+            f"Could not reach CDP endpoint {cdp} ({exc}). "
+            "Run scripts/start_chrome_debug.ps1, then set "
+            f"NJ_CHROME_CDP={DEFAULT_CHROME_CDP}."
+        ) from exc
+
+
+def _assert_cdp_is_chrome(cdp: str) -> str:
+    """Fail fast if port points at Edge WebView / Lenovo / non-Chrome."""
+    identity = _cdp_browser_identity(cdp)
+    # Real Chrome reports "Chrome/…"; Edge WebView reports "Edg/…" or similar.
+    if "Chrome/" not in identity:
+        raise RuntimeError(
+            f"CDP at {cdp} is not Google Chrome (got {identity!r}). "
+            "On many Windows PCs port 9222 is taken by msedgewebview2 "
+            "(Lenovo Vantage, etc.), so the scraper attaches to the wrong app. "
+            "Close Chrome fully, run scripts/start_chrome_debug.ps1 "
+            f"(uses port 9333), then set NJ_CHROME_CDP={DEFAULT_CHROME_CDP}."
+        )
+    return identity
+
+
+def _new_cdp_page(context):
+    """Open a fresh tab in the attached Chrome profile (shares login cookies).
+
+    Reusing an already-open standings tab caused net::ERR_BLOCKED_BY_RESPONSE /
+    Frame was detached when Playwright navigated conference URLs. A new tab in
+    the same context keeps hs-vgrant and avoids fighting the live page.
+    """
+    page = context.new_page()
+    print("scraper: opened new Chrome tab (same login profile)", file=sys.stderr)
+    return page
+
+
 def _launch_context_page(p: Playwright, *, standings: bool = False):
+    """Launch Playwright page.
+
+    Returns ``(browser, context, page, owns_browser, created_page)``.
+    When ``NJ_CHROME_CDP`` is set, attaches to your open Chrome (live login /
+    hs-vgrant). In that mode ``owns_browser`` is False — disconnect only;
+    close the page only if we created it.
+    """
+    cdp = chrome_cdp_endpoint()
+    if cdp:
+        identity = _assert_cdp_is_chrome(cdp)
+        print(
+            f"scraper: attaching to open Chrome via CDP ({cdp}) [{identity}]",
+            file=sys.stderr,
+        )
+        try:
+            browser = p.chromium.connect_over_cdp(cdp)
+        except Exception as exc:
+            raise RuntimeError(
+                f"Could not connect to Chrome at {cdp}. "
+                "Close Chrome fully, then run scripts/start_chrome_debug.ps1 "
+                f"(or start Chrome with --remote-debugging-port=9333), "
+                "sign into NJ.com standings, and retry."
+            ) from exc
+        if not browser.contexts:
+            context = browser.new_context()
+        else:
+            context = browser.contexts[0]
+        # Fresh tab + no route.abort in CDP mode — route filtering can make
+        # Chromium report net::ERR_BLOCKED_BY_RESPONSE on main-frame navigations.
+        page = _new_cdp_page(context)
+        print(
+            "scraper: using your open Chrome session (no cookie file needed for standings)",
+            file=sys.stderr,
+        )
+        return browser, context, page, False, True
+
     browser = p.chromium.launch(headless=True)
     context = browser.new_context(
         user_agent=(
@@ -977,12 +1001,39 @@ def _launch_context_page(p: Playwright, *, standings: bool = False):
             print(f"scraper: failed to apply NJ.com cookies: {exc}", file=sys.stderr)
     elif standings:
         print(
-            "scraper: no NJ_COM_COOKIES set; standings may stay empty for guests",
+            "scraper: no NJ_COM_COOKIES set; standings may stay empty for guests. "
+            f"Or set NJ_CHROME_CDP={DEFAULT_CHROME_CDP} to use open Chrome.",
             file=sys.stderr,
         )
     page = context.new_page()
     page.route("**/*", _standings_route_handler if standings else _route_handler)
-    return browser, context, page
+    return browser, context, page, True, True
+
+
+def _close_launch(
+    browser, context, page, owns_browser: bool, created_page: bool = True
+) -> None:
+    """Close page we created; only close context/browser when we launched them."""
+    if created_page:
+        try:
+            page.close()
+        except Exception:
+            pass
+    if not owns_browser:
+        # Disconnect Playwright from Chrome without quitting the user's browser.
+        try:
+            browser.close()
+        except Exception:
+            pass
+        return
+    try:
+        context.close()
+    except Exception:
+        pass
+    try:
+        browser.close()
+    except Exception:
+        pass
 
 
 def _wait_for_standings_rows(page: Page, timeout_ms: int) -> bool:
@@ -1031,21 +1082,42 @@ def _scrape_standings_page(
     sport: SportSettings | None = None,
 ) -> list[dict]:
     sport = sport or SPORT_SETTINGS["basketball"]
-    http_timeout = max(10, min(timeout_ms // 1000, 20))
-    try:
-        html = _fetch_standings_html(url, timeout_sec=http_timeout)
-        http_rows = _extract_rows_from_standings_html(html, sport)
-        if http_rows:
-            return _dedupe_within_page(http_rows)
-    except (urllib.error.URLError, TimeoutError, OSError) as e:
-        print(f"scraper: HTTP standings fetch failed for {url!r}: {e}", file=sys.stderr)
+    # Cookie-file HTTP path often fails while a live Chrome session works — skip
+    # HTTP when attached via CDP so we always use the open browser.
+    if not chrome_cdp_endpoint():
+        http_timeout = max(10, min(timeout_ms // 1000, 20))
+        try:
+            html = _fetch_standings_html(url, timeout_sec=http_timeout)
+            http_rows = _extract_rows_from_standings_html(html, sport)
+            if http_rows:
+                return _dedupe_within_page(http_rows)
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            print(f"scraper: HTTP standings fetch failed for {url!r}: {e}", file=sys.stderr)
 
     goto_ms = max(15000, min(timeout_ms, 45000))
+    # CDP / live Chrome: "commit" is more reliable than domcontentloaded when
+    # Piano iframes keep the load event busy; retry once on blocked/detached.
+    wait_until = "commit" if chrome_cdp_endpoint() else "domcontentloaded"
     try:
-        page.goto(url, wait_until="domcontentloaded", timeout=goto_ms)
+        page.goto(url, wait_until=wait_until, timeout=goto_ms)
     except Exception as e:
+        msg = str(e)
         print(f"scraper: page.goto timed out/failed for {url!r}: {e}", file=sys.stderr)
-        return []
+        if chrome_cdp_endpoint() and (
+            "ERR_BLOCKED_BY_RESPONSE" in msg
+            or "Frame was detached" in msg
+            or "Target closed" in msg
+        ):
+            try:
+                page.goto(url, wait_until="commit", timeout=goto_ms)
+            except Exception as e2:
+                print(
+                    f"scraper: page.goto retry failed for {url!r}: {e2}",
+                    file=sys.stderr,
+                )
+                return []
+        else:
+            return []
     try:
         page.wait_for_selector("table", timeout=min(goto_ms, 15000))
     except Exception:
@@ -1467,12 +1539,11 @@ def scrape_standings(
     sport: SportSettings | None = None,
 ) -> list[dict[str, str | int | float]]:
     with sync_playwright() as p:
-        browser, context, page = _launch_context_page(p, standings=True)
+        browser, context, page, owns, created = _launch_context_page(p, standings=True)
         try:
             rows = _scrape_standings_page(page, url, timeout_ms, sport)
         finally:
-            context.close()
-            browser.close()
+            _close_launch(browser, context, page, owns, created)
     conf = _conference_from_standings_url(url)
     if conf:
         for r in rows:
@@ -1485,60 +1556,115 @@ def scrape_all_conferences(
     timeout_ms: int = 60000,
     sport: SportSettings | None = None,
     *,
-    prefer_school_directory: bool = True,
+    prefer_school_directory: bool | None = None,
 ) -> list[dict]:
     sport = sport or SPORT_SETTINGS["basketball"]
 
-    directory_teams: list[dict] = []
-    # Cookie-free path: school season pages are public; conference standings are gated.
-    if prefer_school_directory:
+    # Default: conference standings only (needs cookies). School-directory is
+    # opt-in via NJ_PREFER_SCHOOL_DIRECTORY=1 — never an automatic fallback,
+    # because empty standings usually means expired hs-vgrant and the directory
+    # path burns the IP with 429s.
+    if prefer_school_directory is None:
+        env = (os.environ.get("NJ_PREFER_SCHOOL_DIRECTORY") or "").strip().lower()
+        prefer_school_directory = env in {"1", "true", "yes", "on"}
+
+    def _directory_scrape() -> list[dict]:
         try:
             workers = int(os.environ.get("NJ_SCHOOL_DIR_WORKERS", str(DEFAULT_SCHOOL_DIR_WORKERS)))
         except ValueError:
             workers = DEFAULT_SCHOOL_DIR_WORKERS
-        directory_teams = scrape_teams_from_school_directory(
+        return scrape_teams_from_school_directory(
             season_id,
             sport=sport,
             workers=workers,
         )
-        # Healthy basketball seasons have ~300+ teams; treat thin results as failure.
-        min_ok = 200 if sport.key == "basketball" else 40
-        if len(directory_teams) >= min_ok:
-            return directory_teams
-        if directory_teams:
-            print(
-                f"scraper: school-directory only found {len(directory_teams)} teams "
-                f"(expected >= {min_ok}); trying gated conference standings",
-                file=sys.stderr,
-            )
-        else:
-            print(
-                "scraper: school-directory scrape returned no teams; "
-                "falling back to gated conference standings pages",
-                file=sys.stderr,
-            )
 
-    merged: list[dict] = []
-    with sync_playwright() as p:
-        browser, context, page = _launch_context_page(p, standings=True)
-        try:
-            for conf in sport.conferences:
-                url = sport.conference_standings_url(season_id, conf)
-                try:
-                    rows = _scrape_standings_page(page, url, timeout_ms, sport)
-                    for r in rows:
-                        copy = dict(r)
-                        copy["Conference"] = conf
-                        merged.append(copy)
-                except Exception as e:
-                    print(f"scraper: skipping conference {conf!r} ({url}): {e}", file=sys.stderr)
-        finally:
-            context.close()
-            browser.close()
-    standings_teams = _dedupe_across_conferences(merged)
-    if len(standings_teams) >= len(directory_teams):
+    def _standings_scrape() -> list[dict]:
+        merged: list[dict] = []
+        with sync_playwright() as p:
+            browser, context, page, owns, created = _launch_context_page(
+                p, standings=True
+            )
+            try:
+                for conf in sport.conferences:
+                    url = sport.conference_standings_url(season_id, conf)
+                    try:
+                        # If a prior navigation killed the tab, open a fresh one
+                        # in the same logged-in Chrome context.
+                        try:
+                            _ = page.url
+                        except Exception:
+                            if created:
+                                try:
+                                    page.close()
+                                except Exception:
+                                    pass
+                            page = _new_cdp_page(context)
+                            created = True
+                        rows = _scrape_standings_page(page, url, timeout_ms, sport)
+                        for r in rows:
+                            copy = dict(r)
+                            copy["Conference"] = conf
+                            merged.append(copy)
+                    except Exception as e:
+                        print(
+                            f"scraper: skipping conference {conf!r} ({url}): {e}",
+                            file=sys.stderr,
+                        )
+                        if chrome_cdp_endpoint() and (
+                            "Frame was detached" in str(e)
+                            or "Target closed" in str(e)
+                        ):
+                            try:
+                                page = _new_cdp_page(context)
+                                created = True
+                            except Exception:
+                                pass
+            finally:
+                _close_launch(browser, context, page, owns, created)
+        return _dedupe_across_conferences(merged)
+
+    if prefer_school_directory:
+        print(
+            "scraper: NJ_PREFER_SCHOOL_DIRECTORY set — using public school-directory scrape",
+            file=sys.stderr,
+        )
+        return _directory_scrape()
+
+    if chrome_cdp_endpoint():
+        print(
+            "scraper: using gated conference standings via open Chrome (NJ_CHROME_CDP)",
+            file=sys.stderr,
+        )
+    else:
+        print(
+            "scraper: using gated conference standings "
+            f"(set NJ_CHROME_CDP={DEFAULT_CHROME_CDP} to use open Chrome, "
+            "or refresh .nj_cookies.json)",
+            file=sys.stderr,
+        )
+    standings_teams = _standings_scrape()
+    if standings_teams:
         return standings_teams
-    return directory_teams
+
+    has_cookies = bool(load_nj_cookies())
+    print(
+        "scraper: conference standings empty — not falling back to school-directory. "
+        + (
+            "If standings are visible in Chrome, start it with remote debugging "
+            f"(scripts/start_chrome_debug.ps1) and set NJ_CHROME_CDP={DEFAULT_CHROME_CDP}. "
+            if chrome_cdp_endpoint()
+            else (
+                "Cookies are loaded but hs-vgrant may be unusable in headless mode; "
+                "prefer NJ_CHROME_CDP with open Chrome. "
+                if has_cookies
+                else "No usable session; set NJ_CHROME_CDP or .nj_cookies.json. "
+            )
+        )
+        + "Opt-in heavy path: NJ_PREFER_SCHOOL_DIRECTORY=1.",
+        file=sys.stderr,
+    )
+    return []
 
 
 def load_teams_from_cache(path: Path) -> list[dict]:
@@ -1643,7 +1769,18 @@ def main() -> int:
         type=Path,
         default=None,
     )
+    parser.add_argument(
+        "--chrome-cdp",
+        default=os.environ.get("NJ_CHROME_CDP"),
+        help=(
+            f"Attach to open Chrome for standings (e.g. {DEFAULT_CHROME_CDP}). "
+            "Start Chrome via scripts/start_chrome_debug.ps1 first."
+        ),
+    )
     args = parser.parse_args()
+
+    if args.chrome_cdp:
+        os.environ["NJ_CHROME_CDP"] = str(args.chrome_cdp).strip()
 
     sport = get_sport_settings(args.sport)
     season = str(args.season).strip()
@@ -1703,9 +1840,9 @@ def main() -> int:
 
     if not teams:
         print(
-            "No teams extracted. School-directory scrape found none for this season, "
-            "and gated conference standings also returned empty "
-            "(optional NJ_COM_COOKIES still helps the standings fallback).",
+            "No teams extracted. Refresh NJ_COM_COOKIES / .nj_cookies.json "
+            "(hs-vgrant expires). School-directory is opt-in only: "
+            "NJ_PREFER_SCHOOL_DIRECTORY=1.",
             file=sys.stderr,
         )
         return 1

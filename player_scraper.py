@@ -37,9 +37,14 @@ from scraper import (
 )
 
 # Pace roster/player HTTP so Actions doesn't 429 right after the team scrape.
-DEFAULT_PLAYER_MIN_INTERVAL_SEC = 0.75
+# After ~400 schedule pages, NJ.com often 429s for a while — keep this high.
+DEFAULT_PLAYER_MIN_INTERVAL_SEC = 2.5
 _PLAYER_PACE_LOCK = Lock()
 _PLAYER_NEXT_SLOT = 0.0
+
+
+class RateLimitedError(RuntimeError):
+    """NJ.com returned HTTP 429 / Too Many Requests body."""
 
 SPORT_KEY = "basketball"
 PATH_SEGMENT = "boysbasketball"
@@ -116,13 +121,29 @@ def _player_pace(min_interval: float | None = None) -> None:
         _PLAYER_NEXT_SLOT = now + interval
 
 
-def fetch_html(url: str, timeout_sec: int = 60) -> str:
-    """Fetch HTML with 429 retries. Raises URLError-like failures via empty path."""
-    _player_pace()
-    html = _http_get_text(url, timeout_sec=timeout_sec, retries=5)
+def _looks_rate_limited(html: str | None) -> bool:
+    if not html:
+        return False
+    low = html.lower()
+    return "429" in html[:500] and (
+        "too many requests" in low or "rate limit" in low
+    )
+
+
+def _raise_if_rate_limited(html: str | None, url: str) -> str:
     if html is None:
         raise urllib.error.URLError(f"HTTP fetch failed for {url}")
+    if _looks_rate_limited(html):
+        raise RateLimitedError(f"429 Too Many Requests for {url}")
     return html
+
+
+def fetch_html(url: str, timeout_sec: int = 60) -> str:
+    """Fetch HTML with 429 retries. Raises on hard failure / rate limit body."""
+    _player_pace()
+    # Longer backoff budget — schedule scrape often leaves the IP hot.
+    html = _http_get_text(url, timeout_sec=timeout_sec, retries=8)
+    return _raise_if_rate_limited(html, url)
 
 
 def fetch_html_playwright(url: str, timeout_ms: int) -> str:
@@ -169,7 +190,7 @@ def fetch_html_playwright(url: str, timeout_ms: int) -> str:
                 page.wait_for_selector("table", timeout=min(goto_ms, 10000))
             except Exception:
                 pass
-            return page.content()
+            return _raise_if_rate_limited(page.content(), url)
         finally:
             browser.close()
 
@@ -178,10 +199,28 @@ def fetch_html_with_fallback(url: str, timeout_ms: int) -> str:
     http_timeout = max(10, min(timeout_ms // 1000, 25))
     try:
         return fetch_html(url, timeout_sec=http_timeout)
+    except RateLimitedError as e:
+        # Shared IP budget — Playwright hits the same 429; wait then one retry.
+        wait_s = float(os.environ.get("NJ_PLAYER_429_WAIT_SEC", "90"))
+        print(
+            f"player_scraper: rate limited on {url!r}; sleeping {wait_s:.0f}s then retry",
+            file=sys.stderr,
+        )
+        time.sleep(max(15.0, wait_s))
+        try:
+            return fetch_html(url, timeout_sec=http_timeout)
+        except Exception:
+            print(
+                f"player_scraper: still rate limited after wait ({e}); trying Playwright",
+                file=sys.stderr,
+            )
+            return fetch_html_playwright(url, timeout_ms)
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         print(f"player_scraper: HTTP failed for {url!r}: {e}; trying Playwright", file=sys.stderr)
         try:
             return fetch_html_playwright(url, timeout_ms)
+        except RateLimitedError as pw_rl:
+            raise pw_rl
         except Exception as pw_exc:
             print(
                 f"player_scraper: Playwright also failed for {url!r}: {pw_exc}",
@@ -383,9 +422,13 @@ def scrape_roster(
     athletes = parse_roster_html(html, school_slug=school_slug, team_name=team_name)
     if athletes:
         return athletes
-    # Playwright retry if HTTP had no rows
+    if not html:
+        return []
+    # Playwright retry if HTTP had no rows (and was not a 429 body — those raise).
     try:
         html = fetch_html_playwright(url, timeout_ms)
+    except RateLimitedError:
+        raise
     except Exception as e:
         print(f"player_scraper: Playwright roster failed for {school_slug}: {e}", file=sys.stderr)
         return []
@@ -480,6 +523,8 @@ def scrape_all_players(
     total_skipped_no_slug = 0
     total_skipped_zero_gp = 0
     total_saved = 0
+    consecutive_rate_limits = 0
+    max_consecutive_429 = int(os.environ.get("NJ_PLAYER_MAX_CONSECUTIVE_429", "3"))
 
     for team_i, team in enumerate(teams, start=1):
         school_slug = str(team["School_Slug"])
@@ -490,6 +535,20 @@ def scrape_all_players(
         )
         try:
             athletes = scrape_roster(season, school_slug, team_name, timeout_ms)
+            consecutive_rate_limits = 0
+        except RateLimitedError as e:
+            consecutive_rate_limits += 1
+            print(f"player_scraper: roster error {school_slug}: {e}", file=sys.stderr)
+            if consecutive_rate_limits >= max_consecutive_429:
+                print(
+                    f"player_scraper: aborting after {consecutive_rate_limits} consecutive "
+                    "429s — NJ.com is rate-limiting this IP. Cache checkpoint kept; "
+                    "re-run later with --resume / --players-only once cooled down "
+                    "(often 15–60+ minutes after a full schedule scrape).",
+                    file=sys.stderr,
+                )
+                break
+            continue
         except Exception as e:
             print(f"player_scraper: roster error {school_slug}: {e}", file=sys.stderr)
             continue
@@ -515,6 +574,14 @@ def scrape_all_players(
                     athlete = futures[fut]
                     try:
                         player = fut.result()
+                    except RateLimitedError as e:
+                        consecutive_rate_limits += 1
+                        print(
+                            f"player_scraper: worker rate-limited "
+                            f"{athlete.get('Player_Slug')}: {e}",
+                            file=sys.stderr,
+                        )
+                        continue
                     except Exception as e:
                         print(
                             f"player_scraper: worker error {athlete.get('Player_Slug')}: {e}",
@@ -528,6 +595,7 @@ def scrape_all_players(
                     players_by_slug[slug] = player
                     done_slugs.add(slug)
                     saved_here += 1
+                    consecutive_rate_limits = 0
 
         total_skipped_zero_gp += skipped_zero
         total_saved += saved_here
@@ -545,6 +613,12 @@ def scrape_all_players(
             season=season,
             players=sorted(players_by_slug.values(), key=lambda p: (p.get("Team") or "", p.get("Name") or "")),
         )
+        if consecutive_rate_limits >= max_consecutive_429:
+            print(
+                "player_scraper: aborting — too many 429s mid-roster. Re-run with --resume later.",
+                file=sys.stderr,
+            )
+            break
 
     print(
         f"player_scraper: done. saved_total={len(players_by_slug)} "

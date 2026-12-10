@@ -19,6 +19,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -48,9 +49,9 @@ def _require_nonempty_teams(path: Path, *, season: str) -> int:
     if not isinstance(teams, list) or not teams:
         raise SystemExit(
             f"Team cache has no teams ({path.name}, season {season}). "
-            "Usually means NJ.com has no school season pages for that season yet "
-            "(prefer 2025-2026 until 2026-2027 is populated). "
-            "Optional: set NJ_COM_COOKIES for the gated standings fallback."
+            "Usually means: (1) season has no data yet, or "
+            "(2) NJ_COM_COOKIES missing/expired for gated standings. "
+            "Prefer 2025-2026; refresh cookies while logged into NJ.com."
         )
     return len(teams)
 
@@ -127,9 +128,20 @@ def main() -> int:
         default=sys.executable,
         help="Python executable used to invoke scrapers (default: current interpreter).",
     )
+    parser.add_argument(
+        "--chrome-cdp",
+        default=os.environ.get("NJ_CHROME_CDP"),
+        help=(
+            "Attach to open Chrome for standings (e.g. http://127.0.0.1:9333). "
+            "Run scripts/start_chrome_debug.ps1 first (not port 9222 — often Edge WebView)."
+        ),
+    )
     args = parser.parse_args()
     if args.skip_players and args.players_only:
         raise SystemExit("Use only one of --skip-players / --players-only.")
+
+    if args.chrome_cdp:
+        os.environ["NJ_CHROME_CDP"] = str(args.chrome_cdp).strip()
 
     season = args.season.strip()
     py = args.python
@@ -139,13 +151,11 @@ def main() -> int:
 
     # Conservative defaults for Actions (override via env).
     schedule_workers = os.environ.get("NJ_SCHEDULE_WORKERS", "2")
-    player_workers = os.environ.get("NJ_PLAYER_WORKERS", "1")
-    os.environ.setdefault("NJ_SCHOOL_SLUG_SOURCE", "seed")
-    os.environ.setdefault("NJ_SCHOOL_DIR_WORKERS", "1")
-    os.environ.setdefault("NJ_SCHOOL_DIR_MIN_INTERVAL_SEC", "1.5")
-    os.environ.setdefault("NJ_SCHOOL_DIR_RETRY_ROUNDS", "2")
-    os.environ.setdefault("NJ_RATE_LIMIT_COOLDOWN_SEC", "180")
-    os.environ.setdefault("NJ_PLAYER_MIN_INTERVAL_SEC", "1.0")
+    player_workers = os.environ.get("NJ_PLAYER_WORKERS", "2")
+    # Standings-first (cookies). Heavy school-directory path only as fallback.
+    os.environ.setdefault("NJ_PREFER_SCHOOL_DIRECTORY", "0")
+    # After a full SOS schedule pass, 0.75s is often still too hot for rosters.
+    os.environ.setdefault("NJ_PLAYER_MIN_INTERVAL_SEC", "2.5")
 
     upload_paths: list[Path] = []
 
@@ -175,6 +185,18 @@ def main() -> int:
         print(f"Team cache OK: {team_count} teams in {teams_cache.name}", flush=True)
 
     if not args.skip_players:
+        # Schedule scrape burns the shared NJ.com budget; wait before rosters.
+        try:
+            cooldown = float(os.environ.get("NJ_PLAYER_COOLDOWN_SEC", "300"))
+        except ValueError:
+            cooldown = 300.0
+        if not args.players_only and cooldown > 0:
+            print(
+                f"Cooling down {cooldown:.0f}s before player scrape "
+                "(NJ.com 429s right after SOS). Set NJ_PLAYER_COOLDOWN_SEC=0 to skip.",
+                flush=True,
+            )
+            time.sleep(cooldown)
         # Prefer resume so a re-run after 429s keeps earlier successes.
         player_args = [
             py,
