@@ -7,6 +7,10 @@ Usage (from repo root):
   py -3 scripts/run_nightly_basketball.py --season 2025-2026
   py -3 scripts/run_nightly_basketball.py --season 2025-2026 --skip-players
   py -3 scripts/run_nightly_basketball.py --season 2025-2026 --players-only
+  py -3 scripts/run_nightly_basketball.py --season 2025-2026 --sos-only --skip-players
+
+GitHub Actions uses --sos-only (refresh schedules/SOS from the S3 team cache;
+conference standings are done locally once per season via Chrome CDP).
 
 Requires AWS credentials in the environment (or default AWS chain):
   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, optional NJ_S3_BUCKET / AWS_DEFAULT_REGION
@@ -111,12 +115,20 @@ def main() -> int:
     parser.add_argument(
         "--skip-players",
         action="store_true",
-        help="Only scrape / upload the team standings cache.",
+        help="Only scrape / upload the team cache (standings or SOS).",
     )
     parser.add_argument(
         "--players-only",
         action="store_true",
         help="Skip team scrape; download teams cache from S3 and scrape players.",
+    )
+    parser.add_argument(
+        "--sos-only",
+        action="store_true",
+        help=(
+            "Skip conference standings; download team cache from S3 and refresh "
+            "schedules/SOS only (for Actions / nightly)."
+        ),
     )
     parser.add_argument(
         "--skip-upload",
@@ -139,6 +151,8 @@ def main() -> int:
     args = parser.parse_args()
     if args.skip_players and args.players_only:
         raise SystemExit("Use only one of --skip-players / --players-only.")
+    if args.sos_only and args.players_only:
+        raise SystemExit("Use only one of --sos-only / --players-only.")
 
     if args.chrome_cdp:
         os.environ["NJ_CHROME_CDP"] = str(args.chrome_cdp).strip()
@@ -149,17 +163,73 @@ def main() -> int:
     teams_cache = PROJECT_DIR / f"data_cache_{season}.json"
     players_cache = PROJECT_DIR / f"player_data_cache_{season}.json"
 
-    # Conservative defaults for Actions (override via env).
-    schedule_workers = os.environ.get("NJ_SCHEDULE_WORKERS", "2")
-    player_workers = os.environ.get("NJ_PLAYER_WORKERS", "2")
-    # Standings-first (cookies). Heavy school-directory path only as fallback.
+    # Conservative defaults (override via env) — match the player-scrape pacing
+    # that avoided 429s: 1 worker + multi-second gaps.
+    schedule_workers = os.environ.get("NJ_SCHEDULE_WORKERS", "1")
+    player_workers = os.environ.get("NJ_PLAYER_WORKERS", "1")
+    # Never auto-run school-directory in Actions (burns IP). Standings are local.
     os.environ.setdefault("NJ_PREFER_SCHOOL_DIRECTORY", "0")
-    # After a full SOS schedule pass, 0.75s is often still too hot for rosters.
-    os.environ.setdefault("NJ_PLAYER_MIN_INTERVAL_SEC", "2.5")
+    os.environ.setdefault("NJ_STANDINGS_MIN_INTERVAL_SEC", "4")
+    os.environ.setdefault("NJ_SCHEDULE_MIN_INTERVAL_SEC", "4")
+    os.environ.setdefault("NJ_SCHEDULE_429_WAIT_SEC", "180")
+    os.environ.setdefault("NJ_SCHEDULE_MAX_CONSECUTIVE_429", "3")
+    os.environ.setdefault("NJ_SCHOOL_DIR_MIN_INTERVAL_SEC", "4")
+    os.environ.setdefault("NJ_SCHOOL_DIR_WORKERS", "1")
+    # After a full SOS schedule pass, keep player pacing conservative too.
+    os.environ.setdefault("NJ_PLAYER_MIN_INTERVAL_SEC", "4")
+    os.environ.setdefault("NJ_PLAYER_429_WAIT_SEC", "180")
+    os.environ.setdefault("NJ_PLAYER_MAX_CONSECUTIVE_429", "3")
+    print(
+        "Scrape pacing: "
+        f"schedule_workers={schedule_workers}, "
+        f"player_workers={player_workers}, "
+        f"standings_interval={os.environ.get('NJ_STANDINGS_MIN_INTERVAL_SEC')}s, "
+        f"schedule_interval={os.environ.get('NJ_SCHEDULE_MIN_INTERVAL_SEC')}s, "
+        f"player_interval={os.environ.get('NJ_PLAYER_MIN_INTERVAL_SEC')}s, "
+        f"429_wait={os.environ.get('NJ_SCHEDULE_429_WAIT_SEC')}s",
+        flush=True,
+    )
 
     upload_paths: list[Path] = []
 
-    if not args.players_only:
+    if args.players_only:
+        print("Players-only mode: loading teams cache from S3 if needed…", flush=True)
+        _download_teams_cache(teams_cache)
+        team_count = _require_nonempty_teams(teams_cache, season=season)
+        print(f"Team cache OK: {team_count} teams in {teams_cache.name}", flush=True)
+    elif args.sos_only:
+        print(
+            "SOS-only mode: skipping conference standings; "
+            "loading team cache from S3…",
+            flush=True,
+        )
+        _download_teams_cache(teams_cache)
+        team_count = _require_nonempty_teams(teams_cache, season=season)
+        print(f"Team cache OK: {team_count} teams in {teams_cache.name}", flush=True)
+        _run(
+            "SOS / schedule scrape",
+            [
+                py,
+                "scraper.py",
+                "--sport",
+                "basketball",
+                "--season",
+                season,
+                "--sos-only",
+                "--cache-in",
+                str(teams_cache),
+                "--cache-out",
+                str(teams_cache),
+                "--schedule-timeout-ms",
+                "35000",
+                "--schedule-workers",
+                schedule_workers,
+            ],
+        )
+        team_count = _require_nonempty_teams(teams_cache, season=season)
+        print(f"Team cache OK after SOS: {team_count} teams", flush=True)
+        upload_paths.append(teams_cache)
+    else:
         _run(
             "team scraper",
             [
@@ -178,11 +248,6 @@ def main() -> int:
         team_count = _require_nonempty_teams(teams_cache, season=season)
         print(f"Team cache OK: {team_count} teams in {teams_cache.name}", flush=True)
         upload_paths.append(teams_cache)
-    else:
-        print("Players-only mode: loading teams cache from S3 if needed…", flush=True)
-        _download_teams_cache(teams_cache)
-        team_count = _require_nonempty_teams(teams_cache, season=season)
-        print(f"Team cache OK: {team_count} teams in {teams_cache.name}", flush=True)
 
     if not args.skip_players:
         # Schedule scrape burns the shared NJ.com budget; wait before rosters.

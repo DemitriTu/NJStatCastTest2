@@ -1,20 +1,21 @@
 # Nightly basketball scrape → upload JSON caches to S3.
-# Split into teams then players with a cooldown so NJ.com is less likely to 429.
 #
-# Default season is 2025-2026 (has full NJ.com data).
+# Conference standings are NOT scraped here (gated / Chrome CDP) — run that
+# locally once at season start, upload data_cache_*.json, then Actions only:
+#   1) SOS / schedules from the S3 team cache
+#   2) cool down
+#   3) player stats
+#
+# Pacing matches the local settings that avoided 429s (1 worker, ~4s gaps).
 #
 # Required GitHub Actions secrets:
 #   AWS_ACCESS_KEY_ID
 #   AWS_SECRET_ACCESS_KEY
-# Optional but recommended:
-#   NJ_COM_COOKIES        # logged-in Cookie header — primary standings path
 # Optional:
 #   NJ_S3_BUCKET          (defaults in cache_storage.py)
 #   AWS_DEFAULT_REGION    (defaults to us-east-2)
-#   NJ_PREFER_SCHOOL_DIRECTORY  # set "1" to use heavy public school scrape first
-#   NJ_PLAYER_WORKERS / NJ_PLAYER_MIN_INTERVAL_SEC
 #
-# Schedule: teams at 03:00 ET; players job waits ~20m after teams succeeds.
+# Schedule: SOS at 03:00 ET; players job waits ~20m after SOS succeeds.
 # Scheduled workflows only run from the default branch (main).
 
 name: Nightly basketball scrape
@@ -31,12 +32,12 @@ on:
         default: "2025-2026"
         type: string
       skip_players:
-        description: Only scrape/upload team standings (skip players job)
+        description: Only refresh SOS/schedules (skip players job)
         required: false
         default: false
         type: boolean
       cooldown_minutes:
-        description: Minutes to wait between teams and players (rate-limit cool-down)
+        description: Minutes to wait between SOS and players (rate-limit cool-down)
         required: false
         default: 20
         type: number
@@ -53,28 +54,32 @@ env:
   AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
   AWS_DEFAULT_REGION: ${{ secrets.AWS_DEFAULT_REGION || 'us-east-2' }}
   NJ_S3_BUCKET: ${{ secrets.NJ_S3_BUCKET || 'njstatcast-bucket-082138019717-us-east-2-an' }}
-  NJ_COM_COOKIES: ${{ secrets.NJ_COM_COOKIES }}
   SEASON: ${{ inputs.season || '2025-2026' }}
-  # Standings-first (cookies). School-directory is fallback only.
+  # Never hit gated conference standings or school-directory in Actions.
   NJ_PREFER_SCHOOL_DIRECTORY: "0"
-  NJ_SCHEDULE_WORKERS: "2"
-  NJ_PLAYER_WORKERS: "2"
-  NJ_PLAYER_MIN_INTERVAL_SEC: "0.75"
+  # Anti-429 pacing (same as successful local player/SOS runs).
+  NJ_SCHEDULE_WORKERS: "1"
+  NJ_SCHEDULE_MIN_INTERVAL_SEC: "4"
+  NJ_SCHEDULE_429_WAIT_SEC: "180"
+  NJ_SCHEDULE_MAX_CONSECUTIVE_429: "3"
+  NJ_PLAYER_WORKERS: "1"
+  NJ_PLAYER_MIN_INTERVAL_SEC: "4"
+  NJ_PLAYER_429_WAIT_SEC: "180"
+  NJ_PLAYER_MAX_CONSECUTIVE_429: "3"
+  # Job-level cooldown already sleeps between SOS and players.
+  NJ_PLAYER_COOLDOWN_SEC: "0"
 
 jobs:
-  teams:
-    name: Scrape teams → S3
+  sos:
+    name: Refresh SOS / schedules → S3
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - name: Check secrets
         run: |
           if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then
             echo "Missing AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY in repo Actions secrets."
             exit 1
-          fi
-          if [ -z "$NJ_COM_COOKIES" ]; then
-            echo "Warning: NJ_COM_COOKIES unset. Conference standings are gated; scrape may be empty."
           fi
 
       - name: Checkout
@@ -94,15 +99,19 @@ jobs:
       - name: Install Playwright Chromium
         run: python -m playwright install --with-deps chromium
 
-      - name: Scrape teams and upload
-        run: python scripts/run_nightly_basketball.py --season "$SEASON" --skip-players
+      - name: SOS-only scrape and upload
+        run: |
+          python scripts/run_nightly_basketball.py \
+            --season "$SEASON" \
+            --sos-only \
+            --skip-players
 
   players:
     name: Scrape players → S3
-    needs: teams
+    needs: sos
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.skip_players != true }}
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 480
     steps:
       - name: Check secrets
         run: |

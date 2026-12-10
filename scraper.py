@@ -50,9 +50,49 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 SITE_ORIGIN = "https://highschoolsports.nj.com"
 SCHOOL_DIRECTORY_URL = f"{SITE_ORIGIN}/school"
 DEFAULT_SEASON = "2025-2026"
-DEFAULT_SCHOOL_DIR_WORKERS = 2
-# NJ.com returns HTTP 429 under bursty scrapes; pace school-page fetches.
-DEFAULT_SCHOOL_DIR_MIN_INTERVAL_SEC = 0.85
+# Conservative defaults matching the player scrape that avoided 429s.
+DEFAULT_SCHOOL_DIR_WORKERS = 1
+DEFAULT_SCHOOL_DIR_MIN_INTERVAL_SEC = 4.0
+DEFAULT_SCHEDULE_MIN_INTERVAL_SEC = 4.0
+DEFAULT_SCHEDULE_429_WAIT_SEC = 180.0
+DEFAULT_SCHEDULE_MAX_CONSECUTIVE_429 = 3
+DEFAULT_STANDINGS_MIN_INTERVAL_SEC = 4.0
+_SCHEDULE_PACE_LOCK = Lock()
+_SCHEDULE_NEXT_SLOT = 0.0
+_STANDINGS_PACE_LOCK = Lock()
+_STANDINGS_NEXT_SLOT = 0.0
+
+
+class RateLimitedError(RuntimeError):
+    """NJ.com returned HTTP 429 / Too Many Requests body."""
+
+
+def _env_float(name: str, default: float) -> float:
+    try:
+        return float(os.environ.get(name, str(default)))
+    except ValueError:
+        return default
+
+
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, str(default)))
+    except ValueError:
+        return default
+
+
+def _pace_slot(lock: Lock, next_slot_attr: str, interval: float) -> None:
+    """Generic monotonic pacing helper (mutates module globals by name)."""
+    if interval <= 0:
+        return
+    g = globals()
+    with lock:
+        now = time.monotonic()
+        wait = g[next_slot_attr] - now
+        if wait > 0:
+            time.sleep(wait)
+            now = time.monotonic()
+        g[next_slot_attr] = now + interval
 
 NJ_BASKETBALL_CONFERENCES: tuple[str, ...] = (
     "BCSL",
@@ -339,8 +379,12 @@ def _http_get_text(
                     sleep_for = float(ra) if ra else delay
                 except ValueError:
                     sleep_for = delay
-                time.sleep(max(0.5, min(sleep_for, 15.0)))
-                delay = min(delay * 2.0, 15.0)
+                # Cap matches player/SOS 429 waits (default 180s).
+                max_sleep = _env_float(
+                    "NJ_SCHEDULE_429_WAIT_SEC", DEFAULT_SCHEDULE_429_WAIT_SEC
+                )
+                time.sleep(max(0.5, min(sleep_for, max(15.0, max_sleep))))
+                delay = min(delay * 2.0, max(15.0, max_sleep))
                 continue
             return None
         except (urllib.error.URLError, TimeoutError, OSError):
@@ -586,18 +630,21 @@ def scrape_teams_from_school_directory(
         return []
 
     workers = max(1, min(workers, 8))
-    try:
-        min_interval = float(
-            os.environ.get(
-                "NJ_SCHOOL_DIR_MIN_INTERVAL_SEC",
-                str(DEFAULT_SCHOOL_DIR_MIN_INTERVAL_SEC),
-            )
-        )
-    except ValueError:
-        min_interval = DEFAULT_SCHOOL_DIR_MIN_INTERVAL_SEC
-    min_interval = max(0.0, min_interval)
+    min_interval = max(
+        0.0,
+        _env_float(
+            "NJ_SCHOOL_DIR_MIN_INTERVAL_SEC", DEFAULT_SCHOOL_DIR_MIN_INTERVAL_SEC
+        ),
+    )
+    max_consecutive_429 = max(
+        1,
+        _env_int(
+            "NJ_SCHEDULE_MAX_CONSECUTIVE_429", DEFAULT_SCHEDULE_MAX_CONSECUTIVE_429
+        ),
+    )
     pace_lock = Lock()
     next_slot: dict[str, float] = {"t": 0.0, "interval": min_interval}
+    rate_limit_state: dict[str, int] = {"consecutive": 0, "abort": 0}
     print(
         f"scraper: school-directory scrape for {sport.key} {season_id} "
         f"({len(slugs)} schools, {workers} workers, "
@@ -618,11 +665,30 @@ def scrape_teams_from_school_directory(
             next_slot["t"] = now + interval
 
     def _one(slug: str) -> tuple[str, dict | None, str]:
+        if rate_limit_state["abort"]:
+            return slug, None, "abort"
         _pace()
         url = sport.team_season_url(season_id, slug)
-        html = _http_get_text(url, timeout_sec=timeout_sec)
-        if not html:
+        html = _http_get_text(url, timeout_sec=timeout_sec, retries=8)
+        if html is None:
             return slug, None, "fetch"
+        if _looks_rate_limited_html(html):
+            wait_s = _429_wait_sec()
+            print(
+                f"scraper: rate limited on school page {slug}; "
+                f"sleeping {wait_s:.0f}s then retry",
+                file=sys.stderr,
+            )
+            time.sleep(wait_s)
+            html = _http_get_text(url, timeout_sec=timeout_sec, retries=3)
+            if html is None or _looks_rate_limited_html(html):
+                with pace_lock:
+                    rate_limit_state["consecutive"] += 1
+                    if rate_limit_state["consecutive"] >= max_consecutive_429:
+                        rate_limit_state["abort"] = 1
+                return slug, None, "429"
+        with pace_lock:
+            rate_limit_state["consecutive"] = 0
         row = _parse_team_from_school_season_html(html, slug, sport)
         if row:
             return slug, row, "ok"
@@ -646,8 +712,16 @@ def scrape_teams_from_school_directory(
                         file=sys.stderr,
                     )
                     continue
-                if status == "fetch":
+                if status in {"fetch", "429", "abort"}:
                     failed.append(slug)
+                    if status == "429" and rate_limit_state["abort"]:
+                        print(
+                            "scraper: aborting school-directory after repeated 429s",
+                            file=sys.stderr,
+                        )
+                        for fut2 in futures:
+                            fut2.cancel()
+                        break
                 elif row:
                     found.append(row)
                 if done % 50 == 0 or done == len(batch):
@@ -1098,8 +1172,28 @@ def _scrape_standings_page(
     # CDP / live Chrome: "commit" is more reliable than domcontentloaded when
     # Piano iframes keep the load event busy; retry once on blocked/detached.
     wait_until = "commit" if chrome_cdp_endpoint() else "domcontentloaded"
-    try:
+    wait_s = _429_wait_sec()
+
+    def _goto_standings() -> None:
+        _standings_pace()
         page.goto(url, wait_until=wait_until, timeout=goto_ms)
+        try:
+            html = page.content()
+        except Exception:
+            html = ""
+        if _looks_rate_limited_html(html):
+            raise RateLimitedError(f"429 Too Many Requests for {url}")
+
+    try:
+        _goto_standings()
+    except RateLimitedError:
+        print(
+            f"scraper: rate limited on standings {url!r}; "
+            f"sleeping {wait_s:.0f}s then retry",
+            file=sys.stderr,
+        )
+        time.sleep(wait_s)
+        _goto_standings()
     except Exception as e:
         msg = str(e)
         print(f"scraper: page.goto timed out/failed for {url!r}: {e}", file=sys.stderr)
@@ -1109,6 +1203,7 @@ def _scrape_standings_page(
             or "Target closed" in msg
         ):
             try:
+                _standings_pace()
                 page.goto(url, wait_until="commit", timeout=goto_ms)
             except Exception as e2:
                 print(
@@ -1201,6 +1296,41 @@ def _parse_schedule_game_row(row) -> dict | None:
     return game
 
 
+def _schedule_pace(min_interval: float | None = None) -> None:
+    """Space schedule page loads (shared across Playwright worker threads)."""
+    interval = (
+        DEFAULT_SCHEDULE_MIN_INTERVAL_SEC
+        if min_interval is None
+        else min_interval
+    )
+    interval = max(0.0, _env_float("NJ_SCHEDULE_MIN_INTERVAL_SEC", interval))
+    _pace_slot(_SCHEDULE_PACE_LOCK, "_SCHEDULE_NEXT_SLOT", interval)
+
+
+def _standings_pace(min_interval: float | None = None) -> None:
+    """Space conference standings navigations (team scraper)."""
+    interval = (
+        DEFAULT_STANDINGS_MIN_INTERVAL_SEC
+        if min_interval is None
+        else min_interval
+    )
+    interval = max(0.0, _env_float("NJ_STANDINGS_MIN_INTERVAL_SEC", interval))
+    _pace_slot(_STANDINGS_PACE_LOCK, "_STANDINGS_NEXT_SLOT", interval)
+
+
+def _looks_rate_limited_html(html: str | None) -> bool:
+    if not html:
+        return False
+    low = html.lower()
+    return "429" in html[:800] and (
+        "too many requests" in low or "rate limit" in low
+    )
+
+
+def _429_wait_sec() -> float:
+    return max(15.0, _env_float("NJ_SCHEDULE_429_WAIT_SEC", DEFAULT_SCHEDULE_429_WAIT_SEC))
+
+
 def scrape_schedule_games(
     page: Page,
     season_id: str,
@@ -1211,8 +1341,28 @@ def scrape_schedule_games(
     """Completed and scheduled games from the team season schedule table."""
     url = team_season_url(season_id, school_slug, sport)
     goto_ms = max(10000, min(timeout_ms, 45000))
-    try:
+    wait_s = _429_wait_sec()
+
+    def _goto_once() -> None:
+        _schedule_pace()
         page.goto(url, wait_until="domcontentloaded", timeout=goto_ms)
+        try:
+            html = page.content()
+        except Exception:
+            html = ""
+        if _looks_rate_limited_html(html):
+            raise RateLimitedError(f"429 Too Many Requests for {url}")
+
+    try:
+        _goto_once()
+    except RateLimitedError:
+        print(
+            f"scraper: rate limited on schedule {school_slug}; "
+            f"sleeping {wait_s:.0f}s then retry",
+            file=sys.stderr,
+        )
+        time.sleep(wait_s)
+        _goto_once()
     except Exception as e:
         print(
             f"scraper: schedule goto failed for {school_slug}: {e}",
@@ -1399,6 +1549,18 @@ def _schedule_worker(
     out: dict[str, list[dict]] = {}
     if not slugs:
         return out
+    try:
+        max_consecutive_429 = int(
+            os.environ.get(
+                "NJ_SCHEDULE_MAX_CONSECUTIVE_429",
+                str(DEFAULT_SCHEDULE_MAX_CONSECUTIVE_429),
+            )
+        )
+    except ValueError:
+        max_consecutive_429 = DEFAULT_SCHEDULE_MAX_CONSECUTIVE_429
+    max_consecutive_429 = max(1, max_consecutive_429)
+    consecutive_429 = 0
+
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         context = browser.new_context(
@@ -1429,10 +1591,33 @@ def _schedule_worker(
                         file=sys.stderr,
                     )
                 try:
-                    games = scrape_schedule_games(page, season_id, slug, timeout_ms, sport)
-                    out[slug] = _resolve_games_to_slugs(games, slug, slug_by_norm, norm_list)
+                    games = scrape_schedule_games(
+                        page, season_id, slug, timeout_ms, sport
+                    )
+                    out[slug] = _resolve_games_to_slugs(
+                        games, slug, slug_by_norm, norm_list
+                    )
+                    consecutive_429 = 0
+                except RateLimitedError as e:
+                    consecutive_429 += 1
+                    print(
+                        f"scraper: schedule rate-limited for {slug!r}: {e}",
+                        file=sys.stderr,
+                    )
+                    # Omit slug so attach_schedule_and_sos can keep prior Games.
+                    if consecutive_429 >= max_consecutive_429:
+                        print(
+                            f"scraper: worker{worker_id} aborting after "
+                            f"{consecutive_429} consecutive 429s — resume later "
+                            "with --sos-only (prior Games preserved when possible).",
+                            file=sys.stderr,
+                        )
+                        break
                 except Exception as e:
-                    print(f"scraper: schedule failed for {slug!r}: {e}", file=sys.stderr)
+                    print(
+                        f"scraper: schedule failed for {slug!r}: {e}",
+                        file=sys.stderr,
+                    )
                     out[slug] = []
         finally:
             context.close()
@@ -1444,7 +1629,7 @@ def scrape_games_map(
     season_id: str,
     teams: list[dict],
     timeout_ms: int,
-    parallel_workers: int = 4,
+    parallel_workers: int = 1,
     sport: SportSettings | None = None,
 ) -> dict[str, list[dict]]:
     sport = sport or SPORT_SETTINGS["basketball"]
@@ -1453,7 +1638,21 @@ def scrape_games_map(
     if not slugs:
         return {}
 
+    try:
+        min_interval = float(
+            os.environ.get(
+                "NJ_SCHEDULE_MIN_INTERVAL_SEC",
+                str(DEFAULT_SCHEDULE_MIN_INTERVAL_SEC),
+            )
+        )
+    except ValueError:
+        min_interval = DEFAULT_SCHEDULE_MIN_INTERVAL_SEC
     workers = max(1, min(max(1, parallel_workers), len(slugs)))
+    print(
+        f"scraper: schedule scrape ({len(slugs)} teams, {workers} worker(s), "
+        f"min interval {max(0.0, min_interval):.1f}s)",
+        file=sys.stderr,
+    )
     if workers == 1:
         return _schedule_worker(0, slugs, season_id, timeout_ms, slug_by_norm, norm_list, sport)
 
@@ -1488,7 +1687,7 @@ def scrape_opponents_map(
     season_id: str,
     teams: list[dict],
     timeout_ms: int,
-    parallel_workers: int = 4,
+    parallel_workers: int = 1,
     sport: SportSettings | None = None,
 ) -> dict[str, list[str]]:
     games_by_slug = scrape_games_map(
@@ -1508,7 +1707,7 @@ def attach_schedule_and_sos(
     season_id: str,
     teams: list[dict],
     timeout_ms: int = 60000,
-    parallel_workers: int = 4,
+    parallel_workers: int = 1,
     sport: SportSettings | None = None,
 ) -> None:
     games_by_slug = scrape_games_map(
@@ -1518,18 +1717,42 @@ def attach_schedule_and_sos(
         parallel_workers=parallel_workers,
         sport=sport,
     )
-    opponents_by_slug = {
-        slug: _opponent_slugs_from_games(games, slug) for slug, games in games_by_slug.items()
-    }
     slug_to_team = {
         (t.get("School_Slug") or "").strip(): t for t in teams if (t.get("School_Slug") or "").strip()
     }
-    for slug, games in games_by_slug.items():
-        team = slug_to_team.get(slug)
-        if team is not None:
+    preserved = 0
+    for slug, team in slug_to_team.items():
+        prior = team.get("Games") or []
+        if slug not in games_by_slug:
+            # Skipped (e.g. rate-limit abort) — keep whatever we already had.
+            team.setdefault("Games", [])
+            if prior:
+                preserved += 1
+            continue
+        games = games_by_slug[slug]
+        if games:
             team["Games"] = games
+        elif prior:
+            # Empty scrape (often 429 HTML) must not wipe a good prior schedule.
+            preserved += 1
+            team["Games"] = prior
+        else:
+            team["Games"] = []
+    if preserved:
+        print(
+            f"scraper: preserved prior Games for {preserved} team(s) "
+            "(empty/rate-limited schedule fetch)",
+            file=sys.stderr,
+        )
     for t in teams:
         t.setdefault("Games", [])
+    opponents_by_slug = {
+        (t.get("School_Slug") or "").strip(): _opponent_slugs_from_games(
+            t.get("Games") or [], (t.get("School_Slug") or "").strip()
+        )
+        for t in teams
+        if (t.get("School_Slug") or "").strip()
+    }
     compute_sos_for_teams(teams, opponents_by_slug)
 
 
@@ -1581,6 +1804,26 @@ def scrape_all_conferences(
 
     def _standings_scrape() -> list[dict]:
         merged: list[dict] = []
+        max_consecutive_429 = max(
+            1,
+            _env_int(
+                "NJ_SCHEDULE_MAX_CONSECUTIVE_429",
+                DEFAULT_SCHEDULE_MAX_CONSECUTIVE_429,
+            ),
+        )
+        consecutive_429 = 0
+        standings_interval = max(
+            0.0,
+            _env_float(
+                "NJ_STANDINGS_MIN_INTERVAL_SEC", DEFAULT_STANDINGS_MIN_INTERVAL_SEC
+            ),
+        )
+        print(
+            f"scraper: conference standings "
+            f"({len(sport.conferences)} conferences, "
+            f"min interval {standings_interval:.1f}s)",
+            file=sys.stderr,
+        )
         with sync_playwright() as p:
             browser, context, page, owns, created = _launch_context_page(
                 p, standings=True
@@ -1602,10 +1845,24 @@ def scrape_all_conferences(
                             page = _new_cdp_page(context)
                             created = True
                         rows = _scrape_standings_page(page, url, timeout_ms, sport)
+                        consecutive_429 = 0
                         for r in rows:
                             copy = dict(r)
                             copy["Conference"] = conf
                             merged.append(copy)
+                    except RateLimitedError as e:
+                        consecutive_429 += 1
+                        print(
+                            f"scraper: standings rate-limited for {conf!r}: {e}",
+                            file=sys.stderr,
+                        )
+                        if consecutive_429 >= max_consecutive_429:
+                            print(
+                                "scraper: aborting standings after repeated 429s; "
+                                "returning conferences scraped so far.",
+                                file=sys.stderr,
+                            )
+                            break
                     except Exception as e:
                         print(
                             f"scraper: skipping conference {conf!r} ({url}): {e}",
@@ -1756,8 +2013,11 @@ def main() -> int:
     parser.add_argument(
         "--schedule-workers",
         type=int,
-        default=int(os.environ.get("NJ_SCHEDULE_WORKERS", "4")),
-        help="Parallel Playwright workers for schedule pages (default: 4).",
+        default=int(os.environ.get("NJ_SCHEDULE_WORKERS", "1")),
+        help=(
+            "Parallel Playwright workers for schedule pages (default: 1). "
+            "Use 1 with NJ_SCHEDULE_MIN_INTERVAL_SEC≈4 to avoid 429s."
+        ),
     )
     parser.add_argument(
         "--json-out",
@@ -1799,6 +2059,14 @@ def main() -> int:
 
     schedule_ms = max(5000, args.schedule_timeout_ms)
     schedule_workers = max(1, args.schedule_workers)
+    print(
+        "scraper: anti-429 pacing "
+        f"(schedule_workers={schedule_workers}, "
+        f"standings_interval={_env_float('NJ_STANDINGS_MIN_INTERVAL_SEC', DEFAULT_STANDINGS_MIN_INTERVAL_SEC):.1f}s, "
+        f"schedule_interval={_env_float('NJ_SCHEDULE_MIN_INTERVAL_SEC', DEFAULT_SCHEDULE_MIN_INTERVAL_SEC):.1f}s, "
+        f"429_wait={_429_wait_sec():.0f}s)",
+        file=sys.stderr,
+    )
 
     if args.sos_only:
         if args.skip_schedule:
