@@ -49,9 +49,9 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 SITE_ORIGIN = "https://highschoolsports.nj.com"
 SCHOOL_DIRECTORY_URL = f"{SITE_ORIGIN}/school"
 DEFAULT_SEASON = "2025-2026"
-DEFAULT_SCHOOL_DIR_WORKERS = 4
+DEFAULT_SCHOOL_DIR_WORKERS = 2
 # NJ.com returns HTTP 429 under bursty scrapes; pace school-page fetches.
-DEFAULT_SCHOOL_DIR_MIN_INTERVAL_SEC = 0.35
+DEFAULT_SCHOOL_DIR_MIN_INTERVAL_SEC = 0.85
 
 NJ_BASKETBALL_CONFERENCES: tuple[str, ...] = (
     "BCSL",

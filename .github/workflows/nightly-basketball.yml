@@ -1,20 +1,19 @@
-# Nightly basketball team + player scrape → upload JSON caches to S3.
-# Streamlit Cloud reads those caches via cache_storage.py (files are gitignored).
+# Nightly basketball scrape → upload JSON caches to S3.
+# Split into teams then players with a cooldown so NJ.com is less likely to 429.
 #
-# Default season is 2025-2026 (has full NJ.com data). 2026-2027 often has no
-# teams yet and will fail with an empty cache.
+# Default season is 2025-2026 (has full NJ.com data).
 #
-# Required GitHub Actions secrets (Settings → Secrets and variables → Actions):
+# Required GitHub Actions secrets:
 #   AWS_ACCESS_KEY_ID
 #   AWS_SECRET_ACCESS_KEY
 # Optional:
-#   NJ_COM_COOKIES        # only needed if school-directory scrape fails and
-#                         # gated conference standings must be used
+#   NJ_COM_COOKIES
 #   NJ_S3_BUCKET          (defaults in cache_storage.py)
 #   AWS_DEFAULT_REGION    (defaults to us-east-2)
-#   NJ_SCHOOL_DIR_WORKERS (parallel HTTP workers for public school pages)
+#   NJ_SCHOOL_DIR_WORKERS / NJ_SCHOOL_DIR_MIN_INTERVAL_SEC
+#   NJ_PLAYER_WORKERS / NJ_PLAYER_MIN_INTERVAL_SEC
 #
-# Schedule uses America/New_York so 03:00 stays correct across DST.
+# Schedule: teams at 03:00 ET; players job waits ~20m after teams succeeds.
 # Scheduled workflows only run from the default branch (main).
 
 name: Nightly basketball scrape
@@ -31,10 +30,15 @@ on:
         default: "2025-2026"
         type: string
       skip_players:
-        description: Only scrape/upload team standings (faster)
+        description: Only scrape/upload team standings (skip players job)
         required: false
         default: false
         type: boolean
+      cooldown_minutes:
+        description: Minutes to wait between teams and players (rate-limit cool-down)
+        required: false
+        default: 20
+        type: number
 
 concurrency:
   group: nightly-basketball
@@ -43,18 +47,25 @@ concurrency:
 permissions:
   contents: read
 
-jobs:
-  scrape-and-upload:
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
-    env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-      AWS_DEFAULT_REGION: ${{ secrets.AWS_DEFAULT_REGION || 'us-east-2' }}
-      NJ_S3_BUCKET: ${{ secrets.NJ_S3_BUCKET || 'njstatcast-bucket-082138019717-us-east-2-an' }}
-      NJ_COM_COOKIES: ${{ secrets.NJ_COM_COOKIES }}
-      SEASON: ${{ inputs.season || '2025-2026' }}
+env:
+  AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+  AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+  AWS_DEFAULT_REGION: ${{ secrets.AWS_DEFAULT_REGION || 'us-east-2' }}
+  NJ_S3_BUCKET: ${{ secrets.NJ_S3_BUCKET || 'njstatcast-bucket-082138019717-us-east-2-an' }}
+  NJ_COM_COOKIES: ${{ secrets.NJ_COM_COOKIES }}
+  SEASON: ${{ inputs.season || '2025-2026' }}
+  # Conservative pacing for NJ.com
+  NJ_SCHOOL_DIR_WORKERS: "2"
+  NJ_SCHOOL_DIR_MIN_INTERVAL_SEC: "0.85"
+  NJ_SCHEDULE_WORKERS: "2"
+  NJ_PLAYER_WORKERS: "2"
+  NJ_PLAYER_MIN_INTERVAL_SEC: "0.75"
 
+jobs:
+  teams:
+    name: Scrape teams → S3
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
     steps:
       - name: Check secrets
         run: |
@@ -83,10 +94,47 @@ jobs:
       - name: Install Playwright Chromium
         run: python -m playwright install --with-deps chromium
 
-      - name: Scrape basketball and upload to S3
+      - name: Scrape teams and upload
+        run: python scripts/run_nightly_basketball.py --season "$SEASON" --skip-players
+
+  players:
+    name: Scrape players → S3
+    needs: teams
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.skip_players != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Check secrets
         run: |
-          EXTRA=()
-          if [ "${{ inputs.skip_players }}" = "true" ]; then
-            EXTRA+=(--skip-players)
+          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then
+            echo "Missing AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY in repo Actions secrets."
+            exit 1
           fi
-          python scripts/run_nightly_basketball.py --season "$SEASON" "${EXTRA[@]}"
+
+      - name: Cool down NJ.com rate limit
+        run: |
+          MINS="${{ inputs.cooldown_minutes || 20 }}"
+          # workflow_dispatch number inputs can arrive as strings; coerce.
+          MINS="$(python -c "print(max(0, int(float('$MINS'))))")"
+          echo "Sleeping ${MINS} minute(s) before player scrape…"
+          sleep "$((MINS * 60))"
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Install Playwright Chromium
+        run: python -m playwright install --with-deps chromium
+
+      - name: Scrape players and upload
+        run: python scripts/run_nightly_basketball.py --season "$SEASON" --players-only

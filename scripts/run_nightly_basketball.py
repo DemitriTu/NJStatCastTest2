@@ -4,7 +4,9 @@ Intended for GitHub Actions (or any always-on host). Caches are gitignored and
 served to Streamlit via S3 (see cache_storage.py).
 
 Usage (from repo root):
-  py -3 scripts/run_nightly_basketball.py --season 2026-2027
+  py -3 scripts/run_nightly_basketball.py --season 2025-2026
+  py -3 scripts/run_nightly_basketball.py --season 2025-2026 --skip-players
+  py -3 scripts/run_nightly_basketball.py --season 2025-2026 --players-only
 
 Requires AWS credentials in the environment (or default AWS chain):
   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, optional NJ_S3_BUCKET / AWS_DEFAULT_REGION
@@ -14,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -23,7 +26,7 @@ PROJECT_DIR = SCRIPT_DIR.parent
 if str(PROJECT_DIR) not in sys.path:
     sys.path.insert(0, str(PROJECT_DIR))
 
-from cache_storage import get_s3_settings, local_name_to_s3_key  # noqa: E402
+from cache_storage import ensure_local_cache, get_s3_settings, local_name_to_s3_key  # noqa: E402
 
 
 def _run(label: str, args: list[str]) -> None:
@@ -85,6 +88,16 @@ def _upload_files(paths: list[Path]) -> None:
     print(f"Done: {ok}/{len(paths)} files uploaded.", flush=True)
 
 
+def _download_teams_cache(path: Path) -> None:
+    """Pull teams cache from S3 when running players-only on a fresh runner."""
+    ensure_local_cache(path)
+    if not path.is_file():
+        raise SystemExit(
+            f"Teams cache not found locally or on S3: {path.name}. "
+            "Run a teams scrape first (--skip-players)."
+        )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Scrape basketball teams + players for a season and upload to S3."
@@ -100,6 +113,11 @@ def main() -> int:
         help="Only scrape / upload the team standings cache.",
     )
     parser.add_argument(
+        "--players-only",
+        action="store_true",
+        help="Skip team scrape; download teams cache from S3 and scrape players.",
+    )
+    parser.add_argument(
         "--skip-upload",
         action="store_true",
         help="Scrape only; do not upload to S3.",
@@ -110,50 +128,70 @@ def main() -> int:
         help="Python executable used to invoke scrapers (default: current interpreter).",
     )
     args = parser.parse_args()
+    if args.skip_players and args.players_only:
+        raise SystemExit("Use only one of --skip-players / --players-only.")
+
     season = args.season.strip()
     py = args.python
 
     teams_cache = PROJECT_DIR / f"data_cache_{season}.json"
     players_cache = PROJECT_DIR / f"player_data_cache_{season}.json"
 
-    _run(
-        "team scraper",
-        [
-            py,
-            "scraper.py",
-            "--sport",
-            "basketball",
-            "--season",
-            season,
-            # Fail slow pages faster; continue other teams/conferences.
-            "--schedule-timeout-ms",
-            "35000",
-            "--schedule-workers",
-            "3",
-        ],
-    )
-    team_count = _require_nonempty_teams(teams_cache, season=season)
-    print(f"Team cache OK: {team_count} teams in {teams_cache.name}", flush=True)
+    # Conservative defaults for Actions (override via env).
+    schedule_workers = os.environ.get("NJ_SCHEDULE_WORKERS", "2")
+    player_workers = os.environ.get("NJ_PLAYER_WORKERS", "2")
+    os.environ.setdefault("NJ_SCHOOL_DIR_WORKERS", "2")
+    os.environ.setdefault("NJ_SCHOOL_DIR_MIN_INTERVAL_SEC", "0.85")
+    os.environ.setdefault("NJ_PLAYER_MIN_INTERVAL_SEC", "0.75")
 
-    upload_paths = [teams_cache]
-    if not args.skip_players:
+    upload_paths: list[Path] = []
+
+    if not args.players_only:
         _run(
-            "player scraper",
+            "team scraper",
             [
                 py,
-                "player_scraper.py",
+                "scraper.py",
+                "--sport",
+                "basketball",
                 "--season",
                 season,
-                "--teams-cache",
-                str(teams_cache),
-                "--cache-out",
-                str(players_cache),
-                "--timeout-ms",
-                "60000",
-                "--workers",
-                "3",
+                "--schedule-timeout-ms",
+                "35000",
+                "--schedule-workers",
+                schedule_workers,
             ],
         )
+        team_count = _require_nonempty_teams(teams_cache, season=season)
+        print(f"Team cache OK: {team_count} teams in {teams_cache.name}", flush=True)
+        upload_paths.append(teams_cache)
+    else:
+        print("Players-only mode: loading teams cache from S3 if needed…", flush=True)
+        _download_teams_cache(teams_cache)
+        team_count = _require_nonempty_teams(teams_cache, season=season)
+        print(f"Team cache OK: {team_count} teams in {teams_cache.name}", flush=True)
+
+    if not args.skip_players:
+        # Prefer resume so a re-run after 429s keeps earlier successes.
+        player_args = [
+            py,
+            "player_scraper.py",
+            "--season",
+            season,
+            "--teams-cache",
+            str(teams_cache),
+            "--cache-out",
+            str(players_cache),
+            "--timeout-ms",
+            "60000",
+            "--workers",
+            player_workers,
+            "--resume",
+        ]
+        if args.players_only:
+            # Also resume from S3 player cache when present.
+            ensure_local_cache(players_cache)
+        _run("player scraper", player_args)
         if not players_cache.is_file():
             raise SystemExit(f"Player cache missing after scrape: {players_cache}")
         upload_paths.append(players_cache)
@@ -162,6 +200,8 @@ def main() -> int:
         print("Skip upload requested; leaving S3 unchanged.", flush=True)
         return 0
 
+    if not upload_paths:
+        raise SystemExit("Nothing to upload.")
     _upload_files(upload_paths)
     return 0
 

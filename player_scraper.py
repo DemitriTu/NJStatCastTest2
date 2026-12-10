@@ -10,13 +10,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
+from threading import Lock
 
 from playwright.sync_api import sync_playwright
 
@@ -25,12 +28,18 @@ from scraper import (
     DEFAULT_SEASON,
     SCRIPT_DIR,
     SITE_ORIGIN,
+    _http_get_text,
     _strip_html_tags,
     get_sport_settings,
     load_nj_cookies,
     load_teams_from_cache,
     nj_cookie_header,
 )
+
+# Pace roster/player HTTP so Actions doesn't 429 right after the team scrape.
+DEFAULT_PLAYER_MIN_INTERVAL_SEC = 0.75
+_PLAYER_PACE_LOCK = Lock()
+_PLAYER_NEXT_SLOT = 0.0
 
 SPORT_KEY = "basketball"
 PATH_SEGMENT = "boysbasketball"
@@ -79,17 +88,45 @@ def _empty_to_none(s: str | None) -> str | None:
     return text or None
 
 
+def _player_pace(min_interval: float | None = None) -> None:
+    """Serialize/spacing for NJ.com requests across worker threads."""
+    global _PLAYER_NEXT_SLOT
+    try:
+        interval = float(
+            os.environ.get(
+                "NJ_PLAYER_MIN_INTERVAL_SEC",
+                str(
+                    DEFAULT_PLAYER_MIN_INTERVAL_SEC
+                    if min_interval is None
+                    else min_interval
+                ),
+            )
+        )
+    except ValueError:
+        interval = DEFAULT_PLAYER_MIN_INTERVAL_SEC if min_interval is None else min_interval
+    interval = max(0.0, interval)
+    if interval <= 0:
+        return
+    with _PLAYER_PACE_LOCK:
+        now = time.monotonic()
+        wait = _PLAYER_NEXT_SLOT - now
+        if wait > 0:
+            time.sleep(wait)
+            now = time.monotonic()
+        _PLAYER_NEXT_SLOT = now + interval
+
+
 def fetch_html(url: str, timeout_sec: int = 60) -> str:
-    headers = {"User-Agent": USER_AGENT}
-    cookie_header = nj_cookie_header()
-    if cookie_header:
-        headers["Cookie"] = cookie_header
-    req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
-        return resp.read().decode("utf-8", "replace")
+    """Fetch HTML with 429 retries. Raises URLError-like failures via empty path."""
+    _player_pace()
+    html = _http_get_text(url, timeout_sec=timeout_sec, retries=5)
+    if html is None:
+        raise urllib.error.URLError(f"HTTP fetch failed for {url}")
+    return html
 
 
 def fetch_html_playwright(url: str, timeout_ms: int) -> str:
+    _player_pace()
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         try:
@@ -550,8 +587,8 @@ def main() -> int:
     parser.add_argument(
         "--workers",
         type=int,
-        default=4,
-        help="Parallel HTTP workers for player pages (default: 4).",
+        default=int(os.environ.get("NJ_PLAYER_WORKERS", "2")),
+        help="Parallel HTTP workers for player pages (default: 2).",
     )
     parser.add_argument(
         "--resume",
