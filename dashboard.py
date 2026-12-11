@@ -540,7 +540,12 @@ def _cached_load_raw_players(
     players = payload.get("players") or []
     if not isinstance(players, list):
         return [], payload.get("last_updated")
-    return [p for p in players if isinstance(p, dict)], payload.get("last_updated")
+    cleaned = [p for p in players if isinstance(p, dict)]
+    # Fix FT%→PTS column shift still present in older S3 caches.
+    from player_scraper import repair_players_shifted_stats
+
+    repair_players_shifted_stats(cleaned)
+    return cleaned, payload.get("last_updated")
 
 
 @st.cache_data(show_spinner=False)

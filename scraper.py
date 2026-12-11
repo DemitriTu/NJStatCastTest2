@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import html
 import json
 import os
 import re
@@ -240,7 +241,9 @@ def _cell_text(cell) -> str:
 
 
 def _strip_html_tags(s: str) -> str:
-    return re.sub(r"<[^>]+>", "", s or "").replace("\n", " ").strip()
+    """Remove tags and decode entities (e.g. &#x27; → ')."""
+    text = re.sub(r"<[^>]+>", "", s or "").replace("\n", " ")
+    return html.unescape(text).strip()
 
 
 def load_nj_cookies() -> list[dict]:
