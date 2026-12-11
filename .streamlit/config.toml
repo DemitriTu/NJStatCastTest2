@@ -8,3 +8,9 @@ font = "sans serif"
 
 [server]
 headless = true
+# Do not hardcode port — Railway injects $PORT via the start command.
+enableCORS = false
+enableXsrfProtection = true
+
+[browser]
+gatherUsageStats = false
