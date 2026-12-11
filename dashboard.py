@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -1291,8 +1292,74 @@ APP_CSS = """
 DARK_CSS = APP_CSS
 
 
+def _ga_measurement_id() -> str | None:
+    """GA4 ID from env (Railway) or Streamlit secrets (local / Cloud)."""
+    for key in ("GOOGLE_ANALYTICS_ID", "GA_MEASUREMENT_ID"):
+        env_val = os.environ.get(key)
+        if env_val and str(env_val).strip():
+            return str(env_val).strip()
+    try:
+        secrets = getattr(st, "secrets", None)
+        if secrets is None:
+            return None
+        for key in ("GOOGLE_ANALYTICS_ID", "GA_MEASUREMENT_ID"):
+            if key in secrets:
+                text = str(secrets[key]).strip()
+                if text:
+                    return text
+    except Exception:
+        return None
+    return None
+
+
+def _inject_google_analytics() -> None:
+    """Load gtag once and send a page_view when the path changes (SPA-safe)."""
+    measurement_id = _ga_measurement_id()
+    if not measurement_id:
+        return
+    if not re.fullmatch(r"G-[A-Z0-9]+", measurement_id, flags=re.IGNORECASE):
+        return
+
+    # Escape for JS string literal (measurement IDs are alphanumeric + hyphen).
+    mid = measurement_id.replace("\\", "\\\\").replace("'", "\\'")
+    st.html(
+        f"""
+<script>
+(function () {{
+  var id = '{mid}';
+  var path = window.location.pathname + window.location.search;
+  window.dataLayer = window.dataLayer || [];
+  function gtag() {{ window.dataLayer.push(arguments); }}
+  window.gtag = window.gtag || gtag;
+
+  if (!window.__njGaLoaded) {{
+    window.__njGaLoaded = true;
+    var s = document.createElement('script');
+    s.async = true;
+    s.src = 'https://www.googletagmanager.com/gtag/js?id=' + id;
+    document.head.appendChild(s);
+    gtag('js', new Date());
+    gtag('config', id, {{ send_page_view: false }});
+  }}
+
+  if (window.__njGaPath !== path) {{
+    window.__njGaPath = path;
+    gtag('event', 'page_view', {{
+      page_path: path,
+      page_location: window.location.href,
+      page_title: document.title
+    }});
+  }}
+}})();
+</script>
+""",
+        unsafe_allow_javascript=True,
+    )
+
+
 def inject_app_styles() -> None:
     st.markdown(APP_CSS, unsafe_allow_html=True)
+    _inject_google_analytics()
 
 
 @lru_cache(maxsize=4)
