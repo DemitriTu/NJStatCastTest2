@@ -45,6 +45,7 @@ TAB_ICON_PATH = _image_path(
     SCRIPT_DIR / "Logo" / "NJStatCast_nobackground_png.png",
 )
 BASKETBALL_HOME_IMAGE = _image_path(
+    SCRIPT_DIR / "Images" / "basketball_home.webp",
     SCRIPT_DIR / "Images" / "basketball_black and white.png",
     SCRIPT_DIR / "Logo" / "basketball_black and white.png",
 )
