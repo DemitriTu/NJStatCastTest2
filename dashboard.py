@@ -822,6 +822,11 @@ COLUMN_HELP: dict[str, tuple[str, str]] = {
         "Higher means a stronger league by win record.",
     ),
     "GP": ("GP", "Games played vs in-state opponents (from schedule when available)."),
+    "W-L": (
+        "W-L",
+        "Wins and losses vs in-state opponents only (Opponent_Slug present). "
+        "Out-of-state/national games excluded when schedule data exists.",
+    ),
     "Win_Pct": (
         "Win%",
         "Winning percentage vs in-state opponents only (Opponent_Slug present). "
@@ -1560,6 +1565,7 @@ def _leaderboard_column_config(
             "Date",
             "Week",
             "Tags",
+            "W-L",
         ):
             configs[col] = st.column_config.TextColumn(label, help=help_text)
         elif col in ("Rank", "Number"):
@@ -3914,6 +3920,12 @@ def render_sport_page(sport: SportPageConfig) -> None:
         unsafe_allow_html=True,
     )
 
+    if not view.empty and "Wins" in view.columns and "Losses" in view.columns:
+        view = view.copy()
+        wins = pd.to_numeric(view["Wins"], errors="coerce").fillna(0).astype(int)
+        losses = pd.to_numeric(view["Losses"], errors="coerce").fillna(0).astype(int)
+        view["W-L"] = wins.astype(str) + "-" + losses.astype(str)
+
     display_cols = [
         c
         for c in [
@@ -3923,6 +3935,7 @@ def render_sport_page(sport: SportPageConfig) -> None:
             "Conference",
             "Conf_Strength",
             "GP",
+            "W-L",
             "Win_Pct",
             "PF",
             "PA",
