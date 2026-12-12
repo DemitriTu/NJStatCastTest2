@@ -15,15 +15,17 @@
 #   NJ_S3_BUCKET          (defaults in cache_storage.py)
 #   AWS_DEFAULT_REGION    (defaults to us-east-2)
 #
-# Schedule: SOS at 03:00 ET; players job waits ~20m after SOS succeeds.
+# Schedule: SOS at 03:00 America/New_York (EST = UTC-5 → 08:00 UTC).
+# Use explicit UTC cron — the timezone: field was not honored (runs landed ~6–8pm ET).
+# During EDT (UTC-4) this is 04:00 local; adjust to "0 7 * * *" if you want 03:00 EDT.
+# Players job waits ~20m after SOS succeeds.
 # Scheduled workflows only run from the default branch (main).
 
 name: Nightly basketball scrape
 
 on:
   schedule:
-    - cron: "0 3 * * *"
-      timezone: America/New_York
+    - cron: "0 8 * * *"
   workflow_dispatch:
     inputs:
       season:
