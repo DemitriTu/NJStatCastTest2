@@ -59,9 +59,9 @@ AVAILABLE_SEASONS: tuple[str, ...] = (
     "2026-2027",
 )
 # Preferred season when opening a sport page.
-# Basketball defaults to 2025-2026 (full season data). Football 2026-2027 is current.
-DEFAULT_UI_SEASON = "2025-2026"
-BASKETBALL_DEFAULT_SEASON = "2025-2026"
+# Current seasons open on 2026-2027 by default.
+DEFAULT_UI_SEASON = "2026-2027"
+BASKETBALL_DEFAULT_SEASON = "2026-2027"
 FOOTBALL_DEFAULT_SEASON = "2026-2027"
 # Unversioned basketball cache files (data_cache.json / player_data_cache.json)
 # contain the 2025-2026 season.
