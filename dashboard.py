@@ -170,6 +170,8 @@ NET_WEIGHTS = {
     "SOS": NET_WEIGHT_SOS,
     "Avg_Margin": NET_WEIGHT_MARGIN,
 }
+# Bump when SOS column logic changes so Streamlit cache_data refreshes.
+SOS_CACHE_VERSION = 3
 
 
 def _norm_opponent_name(value: object) -> str:
@@ -847,13 +849,13 @@ COLUMN_HELP: dict[str, tuple[str, str]] = {
         "National/out-of-state games excluded when schedule data exists.",
     ),
     "SOS": (
-        "SOS",
+        "SOS (played)",
         "Strength of schedule vs in-state opponents already played: "
         "(2 × opponents' avg win% + opponents' opponents' avg win%) ÷ 3. "
         "Used in Net rankings.",
     ),
     "SOS_Season": (
-        "SOS Season",
+        "SOS (season)",
         "Strength of schedule vs every in-state opponent on the posted schedule "
         "(including games not played yet). Same formula as SOS; opponent win% "
         "values are still current season records.",
@@ -1909,7 +1911,6 @@ def _apply_nj_only_stats(df: pd.DataFrame) -> pd.DataFrame:
     if "Games" not in out.columns:
         return out
 
-    any_updated = False
     for idx, row in out.iterrows():
         games = row.get("Games")
         if not isinstance(games, list) or not games:
@@ -1919,10 +1920,9 @@ def _apply_nj_only_stats(df: pd.DataFrame) -> pd.DataFrame:
             continue
         for key, val in record.items():
             out.at[idx, key] = val
-        any_updated = True
 
-    if any_updated:
-        out = _recompute_sos_on_dataframe(out)
+    # Always recompute both SOS variants when schedule rows exist.
+    out = _recompute_sos_on_dataframe(out)
     return out
 
 
@@ -2296,9 +2296,9 @@ def _format_timestamp(ts: str | None) -> str:
 
 @st.cache_data(show_spinner=False)
 def _cached_load_teams(
-    path: str, mtime_ns: int, size: int
+    path: str, mtime_ns: int, size: int, sos_version: int = SOS_CACHE_VERSION
 ) -> tuple[pd.DataFrame | None, str | None]:
-    del mtime_ns, size  # fingerprint inputs only
+    del mtime_ns, size, sos_version  # fingerprint inputs only
     try:
         payload = json.loads(Path(path).read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError):
@@ -2323,9 +2323,12 @@ def _cached_teams_with_weeks(
     player_mtime_ns: int,
     player_size: int,
     use_player_dates: bool,
+    sos_version: int = SOS_CACHE_VERSION,
 ) -> tuple[pd.DataFrame | None, str | None]:
     """Teams frame with Week_Key labels attached (cached)."""
-    df, last_updated = _cached_load_teams(team_path, team_mtime_ns, team_size)
+    df, last_updated = _cached_load_teams(
+        team_path, team_mtime_ns, team_size, sos_version
+    )
     if df is None:
         return None, last_updated
     players: list[dict] = []
@@ -2342,7 +2345,7 @@ def load_cached_data(cache_path: Path = DATA_CACHE_JSON) -> tuple[pd.DataFrame |
     fp = _cache_file_fingerprint(cache_path)
     if fp is None:
         return None, None
-    return _cached_load_teams(*fp)
+    return _cached_load_teams(*fp, SOS_CACHE_VERSION)
 
 
 def load_teams_with_weeks(
@@ -2366,6 +2369,7 @@ def load_teams_with_weeks(
         player_fp[1],
         player_fp[2],
         use_player_dates,
+        SOS_CACHE_VERSION,
     )
 
 
@@ -4034,6 +4038,12 @@ def render_sport_page(sport: SportPageConfig) -> None:
         )
 
     week_df = _teams_dataframe_for_week(df, week_key)
+    # Always refresh both SOS columns here so stale Streamlit caches can't hide them.
+    if week_df is not None and not week_df.empty and "Games" in week_df.columns:
+        week_df = _recompute_sos_on_dataframe(week_df)
+        week_df = _add_pace(week_df)
+        week_df = _rank_by_net(week_df)
+        week_df = _add_conference_strength(week_df)
     with metric_col:
         view = _filter_and_rank(week_df, selected)
         st.metric("Teams", len(view))
@@ -4066,12 +4076,12 @@ def render_sport_page(sport: SportPageConfig) -> None:
             "GP",
             "W-L",
             "Win_Pct",
+            "SOS",
+            "SOS_Season",
             "PF",
             "PA",
             "Pace",
             "Avg_Margin",
-            "SOS",
-            "SOS_Season",
         ]
         if c in view.columns
     ]
@@ -4088,6 +4098,10 @@ def render_sport_page(sport: SportPageConfig) -> None:
         table,
         use_container_width=True,
         hide_index=True,
+        # Version the widget so newly added SOS columns aren't stuck hidden
+        # from an older Streamlit column-visibility state.
+        key=f"teams_lb_{sport.key}_{season_suffix}_{SOS_CACHE_VERSION}",
+        column_order=display_cols,
         column_config=_leaderboard_column_config(
             display_cols,
             link_cols=link_cols,
