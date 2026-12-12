@@ -512,25 +512,16 @@ def repair_shifted_game_stats(game: dict) -> bool:
             _apply_left_shift_from_pts(game)
             return True
 
-    # GP happened to be 1 (player had 1 steal) — use shooting / score size.
     if not (pts_missing or pts_looks_like_ft_pct):
         return False
+
+    # GP often stays 1 when the player had 1 steal (STL landed in GP).
+    # NJ.com PTS can also disagree with 2*2PT+3*3PT+FTM, so do not require
+    # REB ≈ computed — scoring from shooting with PTS blank/0 is enough.
+    if computed is not None and computed >= 5 and reb >= 1:
+        _apply_left_shift_from_pts(game)
+        return True
     if computed is not None and computed >= 1 and abs(int(reb) - computed) <= 3:
-        _apply_left_shift_from_pts(game)
-        return True
-    # Incomplete shooting line (all zeros) but points parked in REB.
-    if pts_missing and reb >= 8 and (computed in (0, None)):
-        _apply_left_shift_from_pts(game)
-        return True
-    # Incomplete shooting that under-counts points (FTA/FT% quirks) while
-    # PTS stayed blank and REB holds a real scoring total.
-    if (
-        pts_missing
-        and reb >= 10
-        and computed is not None
-        and computed >= 1
-        and int(reb) > computed + 3
-    ):
         _apply_left_shift_from_pts(game)
         return True
     return False
