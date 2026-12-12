@@ -29,9 +29,9 @@ on:
   workflow_dispatch:
     inputs:
       season:
-        description: Season id (use 2025-2026 until 2026-2027 has standings)
+        description: Season id (default 2026-2027)
         required: true
-        default: "2025-2026"
+        default: "2026-2027"
         type: string
       skip_players:
         description: Only refresh SOS/schedules (skip players job)
@@ -56,7 +56,7 @@ env:
   AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
   AWS_DEFAULT_REGION: ${{ secrets.AWS_DEFAULT_REGION || 'us-east-2' }}
   NJ_S3_BUCKET: ${{ secrets.NJ_S3_BUCKET || 'njstatcast-bucket-082138019717-us-east-2-an' }}
-  SEASON: ${{ inputs.season || '2025-2026' }}
+  SEASON: ${{ inputs.season || '2026-2027' }}
   # Never hit gated conference standings or school-directory in Actions.
   NJ_PREFER_SCHOOL_DIRECTORY: "0"
   # Anti-429 pacing (same as successful local player/SOS runs).

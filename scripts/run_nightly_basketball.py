@@ -4,10 +4,10 @@ Intended for GitHub Actions (or any always-on host). Caches are gitignored and
 served to Streamlit via S3 (see cache_storage.py).
 
 Usage (from repo root):
-  py -3 scripts/run_nightly_basketball.py --season 2025-2026
-  py -3 scripts/run_nightly_basketball.py --season 2025-2026 --skip-players
-  py -3 scripts/run_nightly_basketball.py --season 2025-2026 --players-only
-  py -3 scripts/run_nightly_basketball.py --season 2025-2026 --sos-only --skip-players
+  py -3 scripts/run_nightly_basketball.py --season 2026-2027
+  py -3 scripts/run_nightly_basketball.py --season 2026-2027 --skip-players
+  py -3 scripts/run_nightly_basketball.py --season 2026-2027 --players-only
+  py -3 scripts/run_nightly_basketball.py --season 2026-2027 --sos-only --skip-players
 
 GitHub Actions uses --sos-only (refresh schedules/SOS from the S3 team cache;
 conference standings are done locally once per season via Chrome CDP).
@@ -55,7 +55,7 @@ def _require_nonempty_teams(path: Path, *, season: str) -> int:
             f"Team cache has no teams ({path.name}, season {season}). "
             "Usually means: (1) season has no data yet, or "
             "(2) NJ_COM_COOKIES missing/expired for gated standings. "
-            "Prefer 2025-2026; refresh cookies while logged into NJ.com."
+            "Refresh conference standings locally via Chrome CDP, then upload."
         )
     return len(teams)
 
@@ -109,8 +109,8 @@ def main() -> int:
     )
     parser.add_argument(
         "--season",
-        default="2025-2026",
-        help="Season id (default: 2025-2026).",
+        default="2026-2027",
+        help="Season id (default: 2026-2027).",
     )
     parser.add_argument(
         "--skip-players",
