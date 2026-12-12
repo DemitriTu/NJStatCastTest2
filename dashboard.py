@@ -814,6 +814,7 @@ COLUMN_HELP: dict[str, tuple[str, str]] = {
     "Net": (
         "Net",
         "Composite rating: 0.5×norm(SOS) + 0.3×norm(Win%) + 0.2×norm(Avg Margin). "
+        "SOS here is games played so far (not the full posted schedule). "
         "Each input is min–max scaled to 0–1 in the current view.",
     ),
     "Team": ("Team", "School name from NJ.com standings."),
@@ -847,16 +848,23 @@ COLUMN_HELP: dict[str, tuple[str, str]] = {
     ),
     "SOS": (
         "SOS",
-        "Strength of schedule vs in-state opponents: "
-        "(2 × opponents' avg win% + opponents' opponents' avg win%) ÷ 3.",
+        "Strength of schedule vs in-state opponents already played: "
+        "(2 × opponents' avg win% + opponents' opponents' avg win%) ÷ 3. "
+        "Used in Net rankings.",
+    ),
+    "SOS_Season": (
+        "SOS Season",
+        "Strength of schedule vs every in-state opponent on the posted schedule "
+        "(including games not played yet). Same formula as SOS; opponent win% "
+        "values are still current season records.",
     ),
     "Opp_Win_Pct": (
         "Opp Win%",
-        "Average win% of in-state opponents on this team's schedule.",
+        "Average win% of in-state opponents already played.",
     ),
     "Opp_Opp_Win_Pct": (
         "Opp Opp Win%",
-        "Average win% of in-state opponents' opponents.",
+        "Average win% of in-state opponents' opponents (played slate).",
     ),
     "Player": ("Player", "Athlete name from NJ.com roster / player page."),
     "Opponent": ("Opponent", "Opposing school from the schedule."),
@@ -1646,7 +1654,15 @@ def _leaderboard_column_config(
             configs[col] = st.column_config.NumberColumn(label, help=help_text, format="%d")
         elif col in ("S", "TFL"):
             configs[col] = st.column_config.NumberColumn(label, help=help_text, format="%.1f")
-        elif col in ("Win_Pct", "SOS", "Opp_Win_Pct", "Opp_Opp_Win_Pct", "Net", "Conf_Strength"):
+        elif col in (
+            "Win_Pct",
+            "SOS",
+            "SOS_Season",
+            "Opp_Win_Pct",
+            "Opp_Opp_Win_Pct",
+            "Net",
+            "Conf_Strength",
+        ):
             configs[col] = st.column_config.NumberColumn(label, help=help_text, format="%.4f")
         elif col == "Team_Pts_Pct":
             configs[col] = st.column_config.NumberColumn(label, help=help_text, format="%.1f%%")
@@ -1770,11 +1786,18 @@ def _nj_record_from_games(games: list) -> dict[str, int | float] | None:
     }
 
 
-def _nj_opponent_slugs(games: list, self_slug: str) -> list[str]:
+def _nj_opponent_slugs(
+    games: list,
+    self_slug: str,
+    *,
+    played_only: bool = False,
+) -> list[str]:
     slugs: list[str] = []
     seen: set[str] = set()
     for game in games:
         if not isinstance(game, dict) or not _is_nj_game(game):
+            continue
+        if played_only and game.get("Won") is None:
             continue
         opp = str(game.get("Opponent_Slug") or "").strip()
         if not opp or opp == self_slug or opp in seen:
@@ -1791,6 +1814,29 @@ def _avg_win_pct(slugs: list[str], win_pct: dict[str, float]) -> float | None:
     return sum(vals) / len(vals)
 
 
+def _sos_components_from_maps(
+    opps: list[str],
+    opponents_by_slug: dict[str, list[str]],
+    win_pct: dict[str, float],
+) -> tuple[float | None, float | None, float | None]:
+    ow = _avg_win_pct(opps, win_pct)
+    oow_parts: list[float] = []
+    for opp in opps:
+        sub = _avg_win_pct(opponents_by_slug.get(opp, []), win_pct)
+        if sub is not None:
+            oow_parts.append(sub)
+    oow = sum(oow_parts) / len(oow_parts) if oow_parts else None
+    if ow is not None and oow is not None:
+        sos = round((2 * ow + oow) / 3, 4)
+    else:
+        sos = None
+    return (
+        round(ow, 4) if ow is not None else None,
+        round(oow, 4) if oow is not None else None,
+        sos,
+    )
+
+
 def _recompute_sos_on_dataframe(df: pd.DataFrame) -> pd.DataFrame:
     out = df.copy()
     if "School_Slug" not in out.columns:
@@ -1805,42 +1851,55 @@ def _recompute_sos_on_dataframe(df: pd.DataFrame) -> pd.DataFrame:
         if wp is not None and not pd.isna(wp):
             win_pct[slug] = float(wp)
 
-    opponents_by_slug: dict[str, list[str]] = {}
+    opponents_played: dict[str, list[str]] = {}
+    opponents_season: dict[str, list[str]] = {}
     for _, row in out.iterrows():
         slug = str(row.get("School_Slug") or "").strip()
         if not slug:
             continue
         games = row.get("Games")
-        opponents_by_slug[slug] = _nj_opponent_slugs(games, slug) if isinstance(games, list) else []
+        if isinstance(games, list):
+            opponents_played[slug] = _nj_opponent_slugs(games, slug, played_only=True)
+            opponents_season[slug] = _nj_opponent_slugs(games, slug, played_only=False)
+        else:
+            opponents_played[slug] = []
+            opponents_season[slug] = []
 
     opp_win: list[float | None] = []
     opp_opp_win: list[float | None] = []
     sos_vals: list[float | None] = []
+    opp_win_season: list[float | None] = []
+    opp_opp_win_season: list[float | None] = []
+    sos_season: list[float | None] = []
     for _, row in out.iterrows():
         slug = str(row.get("School_Slug") or "").strip()
         if not slug:
             opp_win.append(None)
             opp_opp_win.append(None)
             sos_vals.append(None)
+            opp_win_season.append(None)
+            opp_opp_win_season.append(None)
+            sos_season.append(None)
             continue
-        opps = opponents_by_slug.get(slug, [])
-        ow = _avg_win_pct(opps, win_pct)
-        oow_parts: list[float] = []
-        for opp in opps:
-            sub = _avg_win_pct(opponents_by_slug.get(opp, []), win_pct)
-            if sub is not None:
-                oow_parts.append(sub)
-        oow = sum(oow_parts) / len(oow_parts) if oow_parts else None
-        opp_win.append(round(ow, 4) if ow is not None else None)
-        opp_opp_win.append(round(oow, 4) if oow is not None else None)
-        if ow is not None and oow is not None:
-            sos_vals.append(round((2 * ow + oow) / 3, 4))
-        else:
-            sos_vals.append(None)
+        ow, oow, sos = _sos_components_from_maps(
+            opponents_played.get(slug, []), opponents_played, win_pct
+        )
+        ow_s, oow_s, sos_s = _sos_components_from_maps(
+            opponents_season.get(slug, []), opponents_season, win_pct
+        )
+        opp_win.append(ow)
+        opp_opp_win.append(oow)
+        sos_vals.append(sos)
+        opp_win_season.append(ow_s)
+        opp_opp_win_season.append(oow_s)
+        sos_season.append(sos_s)
 
     out["Opp_Win_Pct"] = opp_win
     out["Opp_Opp_Win_Pct"] = opp_opp_win
     out["SOS"] = sos_vals
+    out["Opp_Win_Pct_Season"] = opp_win_season
+    out["Opp_Opp_Win_Pct_Season"] = opp_opp_win_season
+    out["SOS_Season"] = sos_season
     return out
 
 
@@ -3903,8 +3962,10 @@ def render_sport_page(sport: SportPageConfig) -> None:
         st.markdown(
             "Rankings use **Net = 0.5×norm(SOS) + 0.3×norm(Win%) + 0.2×norm(Avg Margin)**, "
             "with each stat min–max scaled to 0–1 within the current view (statewide or conference). "
-            "Win%, margin, and SOS use in-state opponents only; out-of-state games are excluded when "
-            "schedule data exists. Adjacent teams may swap when the lower-Net team won the head-to-head series. "
+            "**SOS** uses in-state opponents **already played**; **SOS Season** uses every in-state "
+            "opponent on the posted schedule (including future games). Opponent win% values are "
+            "always current season records. Out-of-state games are excluded when schedule data exists. "
+            "Adjacent teams may swap when the lower-Net team won the head-to-head series. "
             "Use the **Week** dropdown on Teams or Players to isolate stats to a single week "
             "(calendar week when dates are available; otherwise game-week order)."
         )
@@ -4010,6 +4071,7 @@ def render_sport_page(sport: SportPageConfig) -> None:
             "Pace",
             "Avg_Margin",
             "SOS",
+            "SOS_Season",
         ]
         if c in view.columns
     ]

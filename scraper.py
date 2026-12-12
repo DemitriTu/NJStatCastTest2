@@ -1451,10 +1451,21 @@ def _resolve_games_to_slugs(
     return resolved
 
 
-def _opponent_slugs_from_games(games: list[dict], self_slug: str) -> list[str]:
+def _opponent_slugs_from_games(
+    games: list[dict],
+    self_slug: str,
+    *,
+    played_only: bool = False,
+) -> list[str]:
+    """Unique in-state opponent slugs from schedule rows.
+
+    played_only=True keeps only games with a result (Won is not None).
+    """
     slugs: list[str] = []
     seen: set[str] = set()
     for game in games:
+        if played_only and game.get("Won") is None:
+            continue
         opp = (game.get("Opponent_Slug") or "").strip()
         if not opp or opp == self_slug or opp in seen:
             continue
@@ -1497,16 +1508,45 @@ def _avg_win_pct(slugs: list[str], win_pct: dict[str, float]) -> float | None:
     return sum(vals) / len(vals)
 
 
+def _sos_components(
+    opps: list[str],
+    opponents_by_slug: dict[str, list[str]],
+    win_pct: dict[str, float],
+) -> tuple[float | None, float | None, float | None]:
+    """Return (Opp_Win_Pct, Opp_Opp_Win_Pct, SOS)."""
+    ow = _avg_win_pct(opps, win_pct)
+    oow_parts: list[float] = []
+    for o in opps:
+        sub = _avg_win_pct(opponents_by_slug.get(o, []), win_pct)
+        if sub is not None:
+            oow_parts.append(sub)
+    oow = sum(oow_parts) / len(oow_parts) if oow_parts else None
+    if ow is not None and oow is not None:
+        sos = round((2 * ow + oow) / 3, 4)
+    else:
+        sos = None
+    return (
+        round(ow, 4) if ow is not None else None,
+        round(oow, 4) if oow is not None else None,
+        sos,
+    )
+
+
 def compute_sos_for_teams(
     teams: list[dict],
-    opponents_by_slug: dict[str, list[str]],
+    opponents_played: dict[str, list[str]],
+    opponents_season: dict[str, list[str]] | None = None,
 ) -> None:
     """
-    SOS = (2 * Opp_Win_Pct + Opp_Opp_Win_Pct) / 3.
-    Opp_Win_Pct: mean win% of opponents (known slugs only).
-    Opp_Opp_Win_Pct: mean over opponents of (mean win% of that opponent's opponents).
-    Mutates teams in place; sets SOS, Opp_Win_Pct, Opp_Opp_Win_Pct or None.
+    SOS = (2 * Opp_Win_Pct + Opp_Opp_Win_Pct) / 3 using games played so far.
+    SOS_Season uses every in-state opponent on the posted schedule (incl. future).
+
+    Opponent win% values are always each team's current season record.
+    Mutates teams in place.
     """
+    if opponents_season is None:
+        opponents_season = opponents_played
+
     win_pct: dict[str, float] = {}
     for t in teams:
         slug = (t.get("School_Slug") or "").strip()
@@ -1522,22 +1562,22 @@ def compute_sos_for_teams(
             t["Opp_Win_Pct"] = None
             t["Opp_Opp_Win_Pct"] = None
             t["SOS"] = None
+            t["Opp_Win_Pct_Season"] = None
+            t["Opp_Opp_Win_Pct_Season"] = None
+            t["SOS_Season"] = None
             continue
-        opps = opponents_by_slug.get(slug, [])
-        ow = _avg_win_pct(opps, win_pct)
-        oow_parts: list[float] = []
-        for o in opps:
-            o_opps = opponents_by_slug.get(o, [])
-            sub = _avg_win_pct(o_opps, win_pct)
-            if sub is not None:
-                oow_parts.append(sub)
-        oow = sum(oow_parts) / len(oow_parts) if oow_parts else None
-        t["Opp_Win_Pct"] = round(ow, 4) if ow is not None else None
-        t["Opp_Opp_Win_Pct"] = round(oow, 4) if oow is not None else None
-        if ow is not None and oow is not None:
-            t["SOS"] = round((2 * ow + oow) / 3, 4)
-        else:
-            t["SOS"] = None
+        ow, oow, sos = _sos_components(
+            opponents_played.get(slug, []), opponents_played, win_pct
+        )
+        t["Opp_Win_Pct"] = ow
+        t["Opp_Opp_Win_Pct"] = oow
+        t["SOS"] = sos
+        ow_s, oow_s, sos_s = _sos_components(
+            opponents_season.get(slug, []), opponents_season, win_pct
+        )
+        t["Opp_Win_Pct_Season"] = ow_s
+        t["Opp_Opp_Win_Pct_Season"] = oow_s
+        t["SOS_Season"] = sos_s
 
 
 def _schedule_worker(
@@ -1749,14 +1789,25 @@ def attach_schedule_and_sos(
         )
     for t in teams:
         t.setdefault("Games", [])
-    opponents_by_slug = {
+    opponents_played = {
         (t.get("School_Slug") or "").strip(): _opponent_slugs_from_games(
-            t.get("Games") or [], (t.get("School_Slug") or "").strip()
+            t.get("Games") or [],
+            (t.get("School_Slug") or "").strip(),
+            played_only=True,
         )
         for t in teams
         if (t.get("School_Slug") or "").strip()
     }
-    compute_sos_for_teams(teams, opponents_by_slug)
+    opponents_season = {
+        (t.get("School_Slug") or "").strip(): _opponent_slugs_from_games(
+            t.get("Games") or [],
+            (t.get("School_Slug") or "").strip(),
+            played_only=False,
+        )
+        for t in teams
+        if (t.get("School_Slug") or "").strip()
+    }
+    compute_sos_for_teams(teams, opponents_played, opponents_season)
 
 
 def scrape_standings(
@@ -2123,6 +2174,9 @@ def main() -> int:
             t.setdefault("Opp_Win_Pct", None)
             t.setdefault("Opp_Opp_Win_Pct", None)
             t.setdefault("SOS", None)
+            t.setdefault("Opp_Win_Pct_Season", None)
+            t.setdefault("Opp_Opp_Win_Pct_Season", None)
+            t.setdefault("SOS_Season", None)
             t.setdefault("Games", [])
         save_teams(
             teams,
@@ -2137,6 +2191,9 @@ def main() -> int:
         t.setdefault("Opp_Win_Pct", None)
         t.setdefault("Opp_Opp_Win_Pct", None)
         t.setdefault("SOS", None)
+        t.setdefault("Opp_Win_Pct_Season", None)
+        t.setdefault("Opp_Opp_Win_Pct_Season", None)
+        t.setdefault("SOS_Season", None)
         t.setdefault("Games", [])
     save_teams(
         teams,
