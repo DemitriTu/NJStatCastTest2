@@ -384,13 +384,39 @@ def parse_player_page_html(html: str, season_id: str, base: dict) -> dict | None
         if name:
             player["Name"] = name
 
-    # Season totals from Career Stats table row matching season_id
-    # Career headers are Season,2PT,...,PTS,REB,... (no FT%).
+    # Season totals from Career Stats table row matching season_id.
+    # Current NJ.com career headers also insert FT% between FTA and PTS.
     season_totals: dict[str, int | None] | None = None
+    career_header_map: dict[str, int] | None = None
     for tr_html in re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S | re.I):
         cells = _cell_texts(tr_html)
+        if not cells:
+            continue
+        if cells[0].strip().lower() == "season":
+            career_header_map = _stat_header_index_map(cells)
+            continue
         if len(cells) >= 11 and cells[0].strip() == season_id:
-            season_totals = _stats_from_cells(cells, 1)
+            if career_header_map is not None:
+                season_totals = _stats_from_header_map(cells, career_header_map)
+            elif len(cells) >= 12:
+                # Season + FT% layout without a header row.
+                season_totals = _stats_from_header_map(
+                    cells,
+                    {
+                        "2PT": 1,
+                        "3PT": 2,
+                        "FTM": 3,
+                        "FTA": 4,
+                        "PTS": 6,
+                        "REB": 7,
+                        "AST": 8,
+                        "BLK": 9,
+                        "STL": 10,
+                        "GP": 11,
+                    },
+                )
+            else:
+                season_totals = _stats_from_cells(cells, 1)
             break
 
     # Game log: section titled "{season} Game Log" through Season Totals footer.
@@ -497,11 +523,14 @@ def repair_shifted_game_stats(game: dict) -> bool:
 
     computed = _shooting_points(game)
     pts_missing = pts in (0, None)
+    # FT% masquerading as PTS: disagree with shooting, while REB matches shooting.
     pts_looks_like_ft_pct = (
         isinstance(pts, int)
         and 0 < pts <= 100
-        and int(pts) != int(reb)
-        and (computed is None or abs(int(pts) - computed) > 3)
+        and computed is not None
+        and computed >= 5
+        and abs(int(pts) - computed) > 3
+        and abs(int(reb) - computed) <= 3
     )
     gp_suspicious = isinstance(gp, int) and gp != 1
 
@@ -516,12 +545,11 @@ def repair_shifted_game_stats(game: dict) -> bool:
         return False
 
     # GP often stays 1 when the player had 1 steal (STL landed in GP).
-    # NJ.com PTS can also disagree with 2*2PT+3*3PT+FTM, so do not require
-    # REB ≈ computed — scoring from shooting with PTS blank/0 is enough.
-    if computed is not None and computed >= 5 and reb >= 1:
+    # Prefer REB≈shooting; also accept blank PTS with clear scoring line.
+    if computed is not None and computed >= 1 and abs(int(reb) - computed) <= 3:
         _apply_left_shift_from_pts(game)
         return True
-    if computed is not None and computed >= 1 and abs(int(reb) - computed) <= 3:
+    if pts_missing and computed is not None and computed >= 5 and reb >= 5:
         _apply_left_shift_from_pts(game)
         return True
     return False
@@ -541,6 +569,29 @@ def _recompute_season_totals_from_games(games: list) -> dict[str, int | None]:
     return rebuilt
 
 
+def _season_totals_look_shifted(totals: dict, games: list) -> bool:
+    """Detect career-row FT% shift (PTS holds percent-like junk)."""
+    if not isinstance(totals, dict) or not games:
+        return False
+    game_pts = sum(
+        int(g["PTS"])
+        for g in games
+        if isinstance(g, dict) and isinstance(g.get("PTS"), int)
+    )
+    total_pts = totals.get("PTS")
+    total_reb = totals.get("REB")
+    if not isinstance(total_pts, int):
+        return True
+    # FT% parsed via _parse_int('.545') → 545, '1.000' → 1000, etc.
+    if total_pts >= 100 and abs(total_pts - game_pts) > max(5, int(0.2 * max(game_pts, 1))):
+        return True
+    if game_pts > 0 and total_pts == 0 and isinstance(total_reb, int) and total_reb >= game_pts:
+        return True
+    if abs(total_pts - game_pts) > max(5, int(0.2 * max(game_pts, 1))):
+        return True
+    return False
+
+
 def repair_player_games_in_place(player: dict) -> int:
     """Repair shifted game rows on one player. Returns number of games fixed."""
     if not isinstance(player, dict):
@@ -552,8 +603,12 @@ def repair_player_games_in_place(player: dict) -> int:
     for game in games:
         if repair_shifted_game_stats(game):
             fixed += 1
-    if fixed:
+    totals = player.get("Season_Totals") or {}
+    if fixed or _season_totals_look_shifted(totals, games):
         player["Season_Totals"] = _recompute_season_totals_from_games(games)
+        if not fixed:
+            # Count totals-only fixes so cache rewrite still happens.
+            fixed = 1
     return fixed
 
 
