@@ -236,6 +236,27 @@ def _norm_team_name(s: str) -> str:
     return re.sub(r"\s+", " ", (s or "").strip().lower())
 
 
+# Out-of-state labels on NJ.com schedules, e.g. "Eagle Academy (NY)".
+_OOS_STATE_PAREN_RE = re.compile(
+    r"\((?P<code>"
+    r"AL|AK|AZ|AR|CA|CO|CT|DC|DE|FL|GA|HI|IA|ID|IL|IN|KS|KY|LA|MA|MD|ME|MI|MN|MO|"
+    r"MS|MT|NC|ND|NE|NH|NM|NV|NY|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VA|VT|WA|WI|WV|WY"
+    r")\)\s*$",
+    re.I,
+)
+_CAMPUS_PAREN_RE = re.compile(r"\(([^)]+)\)\s*$")
+
+
+def _is_out_of_state_opponent_label(name: str) -> bool:
+    """True when the schedule label is explicitly tagged with a non-NJ state."""
+    return bool(_OOS_STATE_PAREN_RE.search((name or "").strip()))
+
+
+def _campus_qualifier(norm_name: str) -> str | None:
+    m = _CAMPUS_PAREN_RE.search(norm_name or "")
+    return m.group(1).strip().lower() if m else None
+
+
 def _cell_text(cell) -> str:
     return (cell.inner_text() or "").strip()
 
@@ -1468,17 +1489,52 @@ def scrape_schedule_opponent_names(
 
 
 def _resolve_opponent_to_slug(opponent_name: str, slug_by_norm: dict[str, str], norm_list: list[str]) -> str | None:
-    """Map schedule opponent label to a School_Slug from our standings set."""
-    o = _norm_team_name(opponent_name)
+    """Map schedule opponent label to a School_Slug from our standings set.
+
+    Out-of-state labels (e.g. ``Eagle Academy (NY)``) never match. Campus
+    qualifiers like ``(Met.)`` / ``(Hamm.)`` must agree — no fuzzy cross-match.
+    """
+    raw = (opponent_name or "").strip()
+    if not raw:
+        return None
+    # Explicit non-NJ state tag → national / out-of-state (no SOS credit).
+    if _is_out_of_state_opponent_label(raw):
+        return None
+
+    o = _norm_team_name(raw)
     if not o:
         return None
     if o in slug_by_norm:
         return slug_by_norm[o]
+
+    o_qual = _campus_qualifier(o)
+
+    # Substring match only when campus qualifiers are compatible.
     for tn, slug in slug_by_norm.items():
-        if len(o) >= 8 and len(tn) >= 8 and (o in tn or tn in o):
-            if abs(len(tn) - len(o)) <= 24:
-                return slug
-    close = get_close_matches(o, norm_list, n=1, cutoff=0.82)
+        if len(o) < 8 or len(tn) < 8:
+            continue
+        if not (o in tn or tn in o):
+            continue
+        if abs(len(tn) - len(o)) > 24:
+            continue
+        tn_qual = _campus_qualifier(tn)
+        if o_qual or tn_qual:
+            if o_qual != tn_qual:
+                continue
+        return slug
+
+    # Fuzzy match: never across different campus tags; stricter cutoff with a tag.
+    candidates = norm_list
+    if o_qual:
+        candidates = [n for n in norm_list if _campus_qualifier(n) == o_qual]
+        if not candidates:
+            return None
+        cutoff = 0.9
+    else:
+        # Unqualified names must not fuzzy onto a tagged campus school.
+        candidates = [n for n in norm_list if _campus_qualifier(n) is None]
+        cutoff = 0.88
+    close = get_close_matches(o, candidates, n=1, cutoff=cutoff)
     if close:
         return slug_by_norm.get(close[0])
     return None

@@ -730,14 +730,11 @@ def team_cache_path_for_season(sport: SportPageConfig, season: str) -> Path:
     """Resolve team rankings cache for a season (legacy unversioned file for current)."""
     if sport.key == "basketball":
         versioned = SCRIPT_DIR / f"data_cache_{season}.json"
-        if versioned.is_file():
-            return versioned
-        # Legacy data_cache.json is the 2025-2026 scrape, not 2026-2027+.
-        if season == BASKETBALL_LEGACY_CACHE_SEASON and DATA_CACHE_JSON.is_file():
-            return DATA_CACHE_JSON
+        # Refresh from S3 when remote is newer (nightly uploads).
         ensured = ensure_local_cache(versioned)
         if ensured is not None and ensured.is_file():
             return ensured
+        # Legacy data_cache.json is the 2025-2026 scrape, not 2026-2027+.
         if season == BASKETBALL_LEGACY_CACHE_SEASON:
             legacy_ensured = ensure_local_cache(DATA_CACHE_JSON)
             if legacy_ensured is not None and legacy_ensured.is_file():
@@ -747,10 +744,6 @@ def team_cache_path_for_season(sport: SportPageConfig, season: str) -> Path:
     if sport.key == "football":
         versioned = SCRIPT_DIR / f"football_data_cache_{season}.json"
         legacy = FOOTBALL_DATA_CACHE_JSON
-        if versioned.is_file():
-            return versioned
-        if season == FOOTBALL_LEGACY_CACHE_SEASON and legacy.is_file():
-            return legacy
         ensured = ensure_local_cache(versioned)
         if ensured is not None and ensured.is_file():
             return ensured
@@ -780,26 +773,18 @@ def player_cache_path_for_season(sport: SportPageConfig, season: str) -> Path | 
     if sport.key == "football":
         versioned = SCRIPT_DIR / f"football_player_data_cache_{season}.json"
         legacy = FOOTBALL_PLAYER_DATA_CACHE_JSON
-        if versioned.is_file():
-            return versioned
-        # Unversioned football player cache is the 2025-2026 scrape.
-        if season == "2025-2026" and legacy.is_file():
-            return legacy
         ensured = ensure_local_cache(versioned)
         if ensured is not None and ensured.is_file():
             return ensured
+        # Unversioned football player cache is the 2025-2026 scrape.
         if season == "2025-2026":
             legacy_ensured = ensure_local_cache(legacy)
             if legacy_ensured is not None and legacy_ensured.is_file():
                 return legacy_ensured
         return versioned
 
-    # Basketball: prefer the full legacy 2025-2026 player cache when present.
+    # Basketball: versioned season file first; refresh from S3 when newer.
     versioned = SCRIPT_DIR / f"player_data_cache_{season}.json"
-    if season == BASKETBALL_LEGACY_CACHE_SEASON and PLAYER_DATA_CACHE_JSON.is_file():
-        return PLAYER_DATA_CACHE_JSON
-    if versioned.is_file():
-        return versioned
     ensured = ensure_local_cache(versioned)
     if ensured is not None and ensured.is_file():
         return ensured
@@ -893,7 +878,9 @@ COLUMN_HELP: dict[str, tuple[str, str]] = {
     "BPG": ("BPG", "Blocks per game: BLK ÷ GP."),
     "Team_Pts_Pct": (
         "Team Points %",
-        "Share of team points scored by this player: (player PTS ÷ team PF) × 100. "
+        "Share of team points scored by this player: (player PTS ÷ team points) × 100. "
+        "Denominator sums points from all completed team games including out-of-state, "
+        "matching all-games player PTS. Team Net / leaderboard PF stay in-state only. "
         "Uses the same week filter as the player totals when a week is selected.",
     ),
     "Number": ("#", "Jersey number from the roster."),
@@ -1761,6 +1748,19 @@ def _with_player_game_log_links(
 def _is_nj_game(game: object) -> bool:
     if not isinstance(game, dict):
         return False
+    if game.get("National") is True:
+        return False
+    # Explicit out-of-state schedule labels must never count as NJ, even if an
+    # older cache wrongly attached an Opponent_Slug via fuzzy name match.
+    opp = str(game.get("Opponent") or "")
+    if re.search(
+        r"\((AL|AK|AZ|AR|CA|CO|CT|DC|DE|FL|GA|HI|IA|ID|IL|IN|KS|KY|LA|MA|MD|ME|"
+        r"MI|MN|MO|MS|MT|NC|ND|NE|NH|NM|NV|NY|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|"
+        r"VA|VT|WA|WI|WV|WY)\)\s*$",
+        opp,
+        flags=re.I,
+    ):
+        return False
     return bool(str(game.get("Opponent_Slug") or "").strip())
 
 
@@ -2412,15 +2412,14 @@ def _team_points_by_slug(
     *,
     week_key: str | None = None,
 ) -> dict[str, float]:
-    """Map School_Slug -> team points (season PF, or PF summed for the selected week)."""
+    """Map School_Slug -> team points for Team Points % (all completed games).
+
+    Sums PF from schedule rows including out-of-state / National games so the
+    denominator matches all-games player PTS. Does not use the NJ-only ranking
+    PF column (that stays for Net / team leaderboard only).
+    """
     if teams_df is None or teams_df.empty or "School_Slug" not in teams_df.columns:
         return {}
-
-    if not week_key and "PF" in teams_df.columns:
-        slugs = teams_df["School_Slug"].fillna("").astype(str).str.strip()
-        pfs = pd.to_numeric(teams_df["PF"], errors="coerce")
-        mask = slugs.ne("") & pfs.notna()
-        return dict(zip(slugs[mask].tolist(), pfs[mask].astype(float).tolist()))
 
     out: dict[str, float] = {}
     for _, row in teams_df.iterrows():
@@ -2436,6 +2435,7 @@ def _team_points_by_slug(
         for game in filtered:
             if not isinstance(game, dict):
                 continue
+            # Include every completed game with a score — do not filter NJ-only.
             pf_val = pd.to_numeric(game.get("PF"), errors="coerce")
             if pd.isna(pf_val):
                 continue
@@ -3292,6 +3292,21 @@ def _filter_and_rank(df: pd.DataFrame, conference: str | None) -> pd.DataFrame:
     return _rank_by_net(view)
 
 
+def _filter_teams_by_search(df: pd.DataFrame, query: str | None) -> pd.DataFrame:
+    """Case-insensitive substring match on team name and conference."""
+    q = (query or "").strip().lower()
+    if not q or df.empty:
+        return df
+    mask = pd.Series(False, index=df.index)
+    for col in ("Team", "Conference"):
+        if col not in df.columns:
+            continue
+        mask = mask | df[col].astype(str).str.lower().str.contains(
+            q, regex=False, na=False
+        )
+    return df.loc[mask].copy()
+
+
 def _game_result_label(game: dict) -> str | None:
     result = game.get("Result")
     if result:
@@ -4056,6 +4071,13 @@ def render_sport_page(sport: SportPageConfig) -> None:
     else:
         conferences = []
 
+    search_query = st.text_input(
+        "Search teams",
+        value="",
+        placeholder="Search by team or conference name…",
+        key=f"team_search_{sport.key}_{season_suffix}",
+    )
+
     filter_col, week_col, metric_col = st.columns([2, 2, 1])
     with filter_col:
         selected = st.selectbox(
@@ -4080,6 +4102,10 @@ def render_sport_page(sport: SportPageConfig) -> None:
         week_df = _add_conference_strength(week_df)
     with metric_col:
         view = _filter_and_rank(week_df, selected)
+        view = _filter_teams_by_search(view, search_query)
+        if not view.empty and "Rank" in view.columns:
+            view = view.reset_index(drop=True)
+            view["Rank"] = range(1, len(view) + 1)
         st.metric("Teams", len(view))
 
     leaderboard_desc = (
@@ -4119,7 +4145,9 @@ def render_sport_page(sport: SportPageConfig) -> None:
         ]
         if c in view.columns
     ]
-    if view.empty and selected != ALL_CONFERENCES:
+    if view.empty and (search_query or "").strip():
+        st.warning(f"No teams match “{(search_query or '').strip()}”.")
+    elif view.empty and selected != ALL_CONFERENCES:
         st.warning(f"No teams found for conference: {selected}")
     elif view.empty and week_key:
         st.warning("No teams found for the selected week.")

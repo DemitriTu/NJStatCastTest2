@@ -699,6 +699,9 @@ def scrape_player(
     url = player_season_url(str(slug), season_id)
     try:
         html = fetch_html_with_fallback(url, timeout_ms)
+    except RateLimitedError:
+        # Let the orchestrator abort / resume; do not treat 429 as zero-GP.
+        raise
     except Exception as e:
         print(f"player_scraper: failed {slug}: {e}", file=sys.stderr)
         return None
@@ -816,6 +819,7 @@ def scrape_all_players(
         ]
         already = len(linked) - len(to_fetch)
         skipped_zero = 0
+        skipped_fetch = 0
         saved_here = 0
 
         if to_fetch:
@@ -837,12 +841,15 @@ def scrape_all_players(
                         )
                         continue
                     except Exception as e:
+                        skipped_fetch += 1
                         print(
                             f"player_scraper: worker error {athlete.get('Player_Slug')}: {e}",
                             file=sys.stderr,
                         )
                         continue
                     if player is None:
+                        # Empty season game log on NJ.com (common early season)
+                        # or unparseable page — not a hard failure.
                         skipped_zero += 1
                         continue
                     slug = str(player["Player_Slug"])
@@ -857,7 +864,8 @@ def scrape_all_players(
             f"player_scraper:   {school_slug}: "
             f"roster={len(athletes)} linked={len(linked)} "
             f"new={saved_here} resumed={already} "
-            f"skip_no_slug={skipped_no_slug} skip_zero_gp={skipped_zero}",
+            f"skip_no_slug={skipped_no_slug} skip_no_gamelog={skipped_zero} "
+            f"skip_fetch_err={skipped_fetch}",
             file=sys.stderr,
         )
 

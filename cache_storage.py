@@ -1,14 +1,19 @@
-"""Resolve local JSON caches, downloading from S3 when missing."""
+"""Resolve local JSON caches, downloading from S3 when missing or stale."""
 
 from __future__ import annotations
 
 import os
 import sys
+import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 
 DEFAULT_S3_BUCKET = "njstatcast-bucket-082138019717-us-east-2-an"
 DEFAULT_S3_REGION = "us-east-2"
+# Avoid re-heading S3 on every Streamlit rerun once a cache was verified fresh.
+_FRESH_CHECK_TTL_SEC = 300.0
+_FRESH_CHECKED_AT: dict[str, float] = {}
 
 # Legacy unversioned local filenames → season-tagged S3 keys used in uploads.
 _LEGACY_LOCAL_TO_S3_KEY: dict[str, str] = {
@@ -152,17 +157,76 @@ def s3_credentials_configured() -> bool:
     return bool(settings.access_key_id and settings.secret_access_key)
 
 
+def _s3_object_last_modified(settings: S3Settings, key: str) -> datetime | None:
+    """Return S3 object LastModified (UTC) or None if unavailable."""
+    try:
+        import boto3
+        from botocore.exceptions import ClientError
+    except ImportError:
+        return None
+
+    client_kwargs: dict[str, str] = {"region_name": settings.region}
+    if settings.access_key_id and settings.secret_access_key:
+        client_kwargs["aws_access_key_id"] = settings.access_key_id
+        client_kwargs["aws_secret_access_key"] = settings.secret_access_key
+    client = boto3.client("s3", **client_kwargs)
+    try:
+        head = client.head_object(Bucket=settings.bucket, Key=key)
+    except ClientError:
+        return None
+    except Exception:
+        return None
+    modified = head.get("LastModified")
+    if not isinstance(modified, datetime):
+        return None
+    if modified.tzinfo is None:
+        return modified.replace(tzinfo=timezone.utc)
+    return modified.astimezone(timezone.utc)
+
+
+def _local_mtime_utc(path: Path) -> datetime | None:
+    try:
+        return datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc)
+    except OSError:
+        return None
+
+
+def _should_refresh_from_s3(path: Path, settings: S3Settings, key: str) -> bool:
+    """True when local file is missing or older than the S3 object."""
+    cache_key = f"{settings.bucket}:{key}"
+    now = time.monotonic()
+    checked_at = _FRESH_CHECKED_AT.get(cache_key)
+    if (
+        path.is_file()
+        and checked_at is not None
+        and (now - checked_at) < _FRESH_CHECK_TTL_SEC
+    ):
+        return False
+
+    remote_mtime = _s3_object_last_modified(settings, key)
+    if remote_mtime is None:
+        # Can't compare; only download when missing.
+        return not path.is_file()
+
+    local_mtime = _local_mtime_utc(path) if path.is_file() else None
+    if local_mtime is None or remote_mtime > local_mtime:
+        return True
+
+    _FRESH_CHECKED_AT[cache_key] = now
+    return False
+
+
 def ensure_local_cache(path: Path | None) -> Path | None:
     """
-    Return path unchanged if the file exists.
-    If missing and a bucket is configured, attempt download into that path.
+    Ensure ``path`` exists locally, downloading from S3 when missing or stale.
+
+    If the local file exists but S3's LastModified is newer, replace it so
+    Streamlit Cloud / local apps pick up nightly uploads without a manual delete.
     Uses explicit keys from env/secrets when present; otherwise the default
     AWS credential chain (e.g. `aws configure` on a local machine).
     """
     if path is None:
         return None
-    if path.is_file():
-        return path
 
     key = local_name_to_s3_key(path)
     if key is None:
@@ -179,7 +243,11 @@ def ensure_local_cache(path: Path | None) -> Path | None:
             key="settings",
         )
 
-    _download_s3_object(settings, key, path)
+    if not _should_refresh_from_s3(path, settings, key):
+        return path
+
+    if _download_s3_object(settings, key, path):
+        _FRESH_CHECKED_AT[f"{settings.bucket}:{key}"] = time.monotonic()
     return path
 
 
