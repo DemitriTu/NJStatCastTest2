@@ -13,7 +13,9 @@ venv/
 *cache*.json
 data_cache*.json
 player_data_cache*.json
+games_of_the_week_*.json
 football_*cache*.json
+football_games_of_the_week_*.json
 teams.json
 football_teams.json
 data.csv

@@ -84,9 +84,14 @@ def local_name_to_s3_key(path: Path) -> str | None:
         return f"basketball/{name}"
     if name.startswith("player_data_cache_") and name.endswith(".json"):
         return f"basketball/{name}"
+    if name.startswith("games_of_the_week_") and name.endswith(".json"):
+        # Basketball default; football uses football_games_of_the_week_*.
+        return f"basketball/{name}"
     if name.startswith("football_data_cache_") and name.endswith(".json"):
         return f"football/{name}"
     if name.startswith("football_player_data_cache_") and name.endswith(".json"):
+        return f"football/{name}"
+    if name.startswith("football_games_of_the_week_") and name.endswith(".json"):
         return f"football/{name}"
     return None
 
@@ -249,6 +254,40 @@ def ensure_local_cache(path: Path | None) -> Path | None:
     if _download_s3_object(settings, key, path):
         _FRESH_CHECKED_AT[f"{settings.bucket}:{key}"] = time.monotonic()
     return path
+
+
+def upload_local_cache(path: Path) -> bool:
+    """Upload one local cache file to its mapped S3 key. Returns True on success."""
+    key = local_name_to_s3_key(path)
+    if key is None or not path.is_file():
+        return False
+    settings = get_s3_settings()
+    if not settings.bucket:
+        return False
+    try:
+        import boto3
+    except ImportError:
+        _warn_once(
+            "boto3 is not installed; cannot upload caches to S3.",
+            key="boto3-upload",
+        )
+        return False
+
+    client_kwargs: dict[str, str] = {"region_name": settings.region}
+    if settings.access_key_id and settings.secret_access_key:
+        client_kwargs["aws_access_key_id"] = settings.access_key_id
+        client_kwargs["aws_secret_access_key"] = settings.secret_access_key
+    client = boto3.client("s3", **client_kwargs)
+    try:
+        client.upload_file(str(path), settings.bucket, key)
+        _FRESH_CHECKED_AT[f"{settings.bucket}:{key}"] = time.monotonic()
+        return True
+    except Exception as exc:
+        _warn_once(
+            f"S3 upload failed for s3://{settings.bucket}/{key}: {exc}",
+            key=f"ul:{key}",
+        )
+        return False
 
 
 def iter_upload_pairs(project_dir: Path) -> list[tuple[Path, str]]:

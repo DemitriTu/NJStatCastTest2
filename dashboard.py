@@ -18,7 +18,11 @@ import streamlit as st
 import altair as alt
 from PIL import Image
 
-from cache_storage import ensure_local_cache, s3_credentials_configured
+from cache_storage import (
+    ensure_local_cache,
+    s3_credentials_configured,
+    upload_local_cache,
+)
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DATA_CACHE_JSON = SCRIPT_DIR / "data_cache.json"
@@ -178,7 +182,21 @@ def _norm_opponent_name(value: object) -> str:
     return re.sub(r"[^a-z0-9]+", "", str(value or "").lower())
 
 
-def _parse_game_date(value: object) -> datetime | None:
+def _season_year_for_month(season: str, month: int) -> int | None:
+    """Map a calendar month onto the start/end year of a `YYYY-YYYY` season id."""
+    parts = str(season or "").split("-")
+    if len(parts) != 2:
+        return None
+    try:
+        start_year = int(parts[0])
+        end_year = int(parts[1])
+    except ValueError:
+        return None
+    # High-school seasons: Aug–Dec → start year; Jan–Jul → end year.
+    return start_year if month >= 8 else end_year
+
+
+def _parse_game_date(value: object, *, season: str | None = None) -> datetime | None:
     if value is None or (isinstance(value, float) and pd.isna(value)):
         return None
     if isinstance(value, datetime):
@@ -191,6 +209,18 @@ def _parse_game_date(value: object) -> datetime | None:
             return datetime.strptime(text, fmt)
         except ValueError:
             continue
+    # Schedule rows often use MM/DD without a year.
+    if season and re.fullmatch(r"\d{1,2}/\d{1,2}", text):
+        try:
+            month_s, day_s = text.split("/", 1)
+            month = int(month_s)
+            day = int(day_s)
+            year = _season_year_for_month(season, month)
+            if year is None:
+                return None
+            return datetime(year, month, day)
+        except ValueError:
+            return None
     return None
 
 
@@ -3307,6 +3337,428 @@ def _filter_teams_by_search(df: pd.DataFrame, query: str | None) -> pd.DataFrame
     return df.loc[mask].copy()
 
 
+GOTW_COUNT = 15
+
+
+def _gotw_cache_path(sport: SportPageConfig, season: str) -> Path:
+    if sport.key == "football":
+        return SCRIPT_DIR / f"football_games_of_the_week_{season}.json"
+    return SCRIPT_DIR / f"games_of_the_week_{season}.json"
+
+
+def _load_gotw_store(path: Path) -> dict:
+    ensure_local_cache(path)
+    if not path.is_file():
+        return {"season": None, "sport": None, "weeks": {}}
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {"season": None, "sport": None, "weeks": {}}
+    if not isinstance(raw, dict):
+        return {"season": None, "sport": None, "weeks": {}}
+    weeks = raw.get("weeks")
+    if not isinstance(weeks, dict):
+        weeks = {}
+    return {
+        "season": raw.get("season"),
+        "sport": raw.get("sport"),
+        "weeks": weeks,
+    }
+
+
+def _save_gotw_store(path: Path, *, season: str, sport_key: str, store: dict) -> None:
+    payload = {
+        "season": season,
+        "sport": sport_key,
+        "weeks": store.get("weeks") if isinstance(store.get("weeks"), dict) else {},
+        "last_updated": datetime.now().astimezone().isoformat(),
+    }
+    path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    upload_local_cache(path)
+
+
+def _team_lookup_from_df(df: pd.DataFrame) -> dict[str, dict]:
+    """School_Slug -> {Team, Rank, Net} from a statewide ranked frame."""
+    out: dict[str, dict] = {}
+    if df is None or df.empty or "School_Slug" not in df.columns:
+        return out
+    for _, row in df.iterrows():
+        slug = str(row.get("School_Slug") or "").strip()
+        if not slug:
+            continue
+        rank = pd.to_numeric(row.get("Rank"), errors="coerce")
+        net = pd.to_numeric(row.get("Net"), errors="coerce")
+        out[slug] = {
+            "Team": str(row.get("Team") or slug),
+            "Rank": int(rank) if pd.notna(rank) else None,
+            "Net": float(net) if pd.notna(net) else None,
+        }
+    return out
+
+
+def _collect_week_nj_matchups(
+    df: pd.DataFrame,
+    *,
+    week_key: str,
+    season: str,
+) -> list[dict]:
+    """Unique in-state matchups scheduled in ``week_key`` (played or upcoming)."""
+    if df is None or df.empty or "Games" not in df.columns:
+        return []
+
+    matchups: dict[tuple[str, str], dict] = {}
+    for _, row in df.iterrows():
+        school_slug = str(row.get("School_Slug") or "").strip()
+        team_name = str(row.get("Team") or school_slug)
+        games = row.get("Games")
+        if not school_slug or not isinstance(games, list):
+            continue
+        for game in games:
+            if not isinstance(game, dict) or not _is_nj_game(game):
+                continue
+            opp_slug = str(game.get("Opponent_Slug") or "").strip()
+            if not opp_slug or opp_slug == school_slug:
+                continue
+            dt = _parse_game_date(game.get("Date"), season=season)
+            if dt is None:
+                continue
+            game_week, _ = _calendar_week_meta(dt)
+            if game_week != week_key:
+                continue
+            pair = tuple(sorted((school_slug, opp_slug)))
+            a_slug, b_slug = pair
+            entry = matchups.get(pair)
+            if entry is None:
+                entry = {
+                    "team_a_slug": a_slug,
+                    "team_b_slug": b_slug,
+                    "date": str(game.get("Date") or ""),
+                    "date_iso": dt.strftime("%Y-%m-%d"),
+                }
+                matchups[pair] = entry
+            # Prefer a completed row / clearer home flag when available.
+            if game.get("Won") is not None:
+                entry["date"] = str(game.get("Date") or entry.get("date") or "")
+                entry["date_iso"] = dt.strftime("%Y-%m-%d")
+            if game.get("Home") is True:
+                entry["home_slug"] = school_slug
+                entry["away_slug"] = opp_slug
+            elif game.get("Home") is False and not entry.get("home_slug"):
+                entry["home_slug"] = opp_slug
+                entry["away_slug"] = school_slug
+            # Keep display names loosely available for lock-time labels.
+            if school_slug == a_slug:
+                entry["team_a_name"] = team_name
+            elif school_slug == b_slug:
+                entry["team_b_name"] = team_name
+
+    return list(matchups.values())
+
+
+def _select_games_of_the_week(
+    df: pd.DataFrame,
+    *,
+    week_key: str,
+    week_label: str,
+    season: str,
+    limit: int = GOTW_COUNT,
+) -> dict | None:
+    """
+    Lock top ``limit`` matchups: smallest statewide Net rank gap, then order by
+    combined Net rating (high → low). Snapshot ranks/Nets so the card stays fixed.
+    """
+    ranked = df
+    if ranked is None or ranked.empty:
+        return None
+    if "Rank" not in ranked.columns or "Net" not in ranked.columns:
+        ranked = _rank_by_net(ranked)
+
+    lookup = _team_lookup_from_df(ranked)
+    candidates: list[dict] = []
+    for raw in _collect_week_nj_matchups(ranked, week_key=week_key, season=season):
+        a_slug = str(raw["team_a_slug"])
+        b_slug = str(raw["team_b_slug"])
+        a = lookup.get(a_slug)
+        b = lookup.get(b_slug)
+        if not a or not b:
+            continue
+        if a.get("Rank") is None or b.get("Rank") is None:
+            continue
+        if a.get("Net") is None or b.get("Net") is None:
+            continue
+        rank_diff = abs(int(a["Rank"]) - int(b["Rank"]))
+        combined_net = float(a["Net"]) + float(b["Net"])
+        candidates.append(
+            {
+                "team_a_slug": a_slug,
+                "team_b_slug": b_slug,
+                "team_a": a["Team"],
+                "team_b": b["Team"],
+                "rank_a": int(a["Rank"]),
+                "rank_b": int(b["Rank"]),
+                "net_a": round(float(a["Net"]), 4),
+                "net_b": round(float(b["Net"]), 4),
+                "rank_diff": rank_diff,
+                "combined_net": round(combined_net, 4),
+                "date": raw.get("date") or "",
+                "date_iso": raw.get("date_iso") or "",
+                "home_slug": raw.get("home_slug"),
+                "away_slug": raw.get("away_slug"),
+            }
+        )
+
+    if not candidates:
+        return None
+
+    candidates.sort(
+        key=lambda m: (int(m["rank_diff"]), -float(m["combined_net"]), m["team_a"], m["team_b"])
+    )
+    chosen = candidates[: max(1, int(limit))]
+    # Display order is frozen: strongest combined Net first among the locked set.
+    chosen.sort(
+        key=lambda m: (-float(m["combined_net"]), int(m["rank_diff"]), m["team_a"], m["team_b"])
+    )
+    for i, row in enumerate(chosen, start=1):
+        row["slot"] = i
+
+    return {
+        "week_key": week_key,
+        "week_label": week_label,
+        "locked_at": datetime.now().astimezone().isoformat(),
+        "matchups": chosen,
+    }
+
+
+def _lookup_matchup_game(
+    df: pd.DataFrame,
+    *,
+    team_a_slug: str,
+    team_b_slug: str,
+    date_iso: str | None = None,
+    season: str | None = None,
+) -> dict | None:
+    """Find the schedule row for a locked matchup (prefer completed with scores)."""
+    if df is None or df.empty or "Games" not in df.columns:
+        return None
+    target = {team_a_slug, team_b_slug}
+    best: dict | None = None
+    for _, row in df.iterrows():
+        school_slug = str(row.get("School_Slug") or "").strip()
+        if school_slug not in target:
+            continue
+        games = row.get("Games")
+        if not isinstance(games, list):
+            continue
+        for game in games:
+            if not isinstance(game, dict):
+                continue
+            opp_slug = str(game.get("Opponent_Slug") or "").strip()
+            if opp_slug not in target or opp_slug == school_slug:
+                continue
+            if date_iso:
+                dt = _parse_game_date(game.get("Date"), season=season)
+                if dt is not None and dt.strftime("%Y-%m-%d") != date_iso:
+                    continue
+            candidate = dict(game)
+            candidate["_school_slug"] = school_slug
+            if candidate.get("Won") is not None and candidate.get("PF") is not None:
+                return candidate
+            if best is None:
+                best = candidate
+    return best
+
+
+def _gotw_result_label(
+    game: dict | None,
+    *,
+    team_a: str,
+    team_b: str,
+    team_a_slug: str,
+    team_b_slug: str,
+) -> str:
+    if game is None:
+        return "Upcoming"
+    if game.get("Won") is None or game.get("PF") is None or game.get("PA") is None:
+        date = str(game.get("Date") or "").strip()
+        return f"Upcoming · {date}" if date else "Upcoming"
+    school_slug = str(game.get("_school_slug") or "")
+    pf = int(game["PF"])
+    pa = int(game["PA"])
+    if school_slug == team_a_slug:
+        return f"Final · {team_a} {pf}, {team_b} {pa}"
+    if school_slug == team_b_slug:
+        return f"Final · {team_b} {pf}, {team_a} {pa}"
+    return f"Final · {pf}-{pa}"
+
+
+def _ensure_games_of_the_week(
+    sport: SportPageConfig,
+    df: pd.DataFrame,
+    *,
+    season: str,
+    week_key: str | None = None,
+    as_of: datetime | None = None,
+) -> dict | None:
+    """Return the locked GOTW payload for the week, creating it once if needed."""
+    now = as_of or datetime.now()
+    if week_key:
+        key = week_key
+        # Label from first matchup date if needed.
+        label = _calendar_week_meta(now)[1]
+        try:
+            year_s, week_s = key.split("-W", 1)
+            monday = datetime.fromisocalendar(int(year_s), int(week_s), 1)
+            label = _calendar_week_meta(monday)[1]
+        except ValueError:
+            pass
+    else:
+        key, label = _calendar_week_meta(now)
+
+    path = _gotw_cache_path(sport, season)
+    store = _load_gotw_store(path)
+    weeks = store.setdefault("weeks", {})
+    existing = weeks.get(key)
+    if isinstance(existing, dict) and isinstance(existing.get("matchups"), list):
+        existing.setdefault("week_key", key)
+        existing.setdefault("week_label", label)
+        return existing
+
+    locked = _select_games_of_the_week(
+        df,
+        week_key=key,
+        week_label=label,
+        season=season,
+    )
+    if locked is None:
+        return None
+    weeks[key] = locked
+    _save_gotw_store(path, season=season, sport_key=sport.key, store=store)
+    return locked
+
+
+def _render_games_of_the_week(
+    sport: SportPageConfig,
+    df: pd.DataFrame,
+    *,
+    season: str,
+) -> None:
+    """Bottom-of-Teams-tab Games of the Week (locked top-15 closest Net ranks)."""
+    st.divider()
+    st.markdown(
+        '<p class="nj-section-title">Games of the week</p>'
+        '<p class="nj-section-desc">'
+        "Top in-state matchups this calendar week: closest statewide Net ranks "
+        f"(up to {GOTW_COUNT}), locked at first selection so the list does not reshuffle. "
+        "Ordered by combined Net at lock time; results fill in when the game is final."
+        "</p>",
+        unsafe_allow_html=True,
+    )
+
+    # Always use full-season Net ranks for selection / labels — not the week filter.
+    ranked = df
+    if ranked is not None and not ranked.empty and "Rank" not in ranked.columns:
+        ranked = _rank_by_net(ranked)
+
+    locked = _ensure_games_of_the_week(sport, ranked, season=season)
+    if locked is None or not locked.get("matchups"):
+        st.info(
+            "No in-state matchups with Net ranks found for the current calendar week yet."
+        )
+        return
+
+    week_label = str(locked.get("week_label") or locked.get("week_key") or "")
+    locked_at = str(locked.get("locked_at") or "")
+    caption = week_label
+    if locked_at:
+        caption = f"{week_label} · locked {locked_at[:10]}"
+    st.caption(caption)
+
+    rows: list[dict] = []
+    for matchup in locked.get("matchups") or []:
+        if not isinstance(matchup, dict):
+            continue
+        a_slug = str(matchup.get("team_a_slug") or "")
+        b_slug = str(matchup.get("team_b_slug") or "")
+        a_name = str(matchup.get("team_a") or a_slug)
+        b_name = str(matchup.get("team_b") or b_slug)
+        game = _lookup_matchup_game(
+            ranked,
+            team_a_slug=a_slug,
+            team_b_slug=b_slug,
+            date_iso=str(matchup.get("date_iso") or "") or None,
+            season=season,
+        )
+        result = _gotw_result_label(
+            game,
+            team_a=a_name,
+            team_b=b_name,
+            team_a_slug=a_slug,
+            team_b_slug=b_slug,
+        )
+        home_slug = matchup.get("home_slug")
+        if home_slug == a_slug:
+            matchup_label = f"{b_name} @ {a_name}"
+        elif home_slug == b_slug:
+            matchup_label = f"{a_name} @ {b_name}"
+        else:
+            matchup_label = f"{a_name} vs {b_name}"
+
+        rows.append(
+            {
+                "#": matchup.get("slot"),
+                "Matchup": matchup_label,
+                "Ranks": f"#{matchup.get('rank_a')} vs #{matchup.get('rank_b')}",
+                "Rank diff": matchup.get("rank_diff"),
+                "Combined Net": matchup.get("combined_net"),
+                "Date": matchup.get("date") or "",
+                "Result": result,
+                "Team_A_Slug": a_slug,
+                "Team_B_Slug": b_slug,
+                "Team_A": a_name,
+                "Team_B": b_name,
+            }
+        )
+
+    if not rows:
+        st.info("Games of the week list is empty for this lock.")
+        return
+
+    pdf = pd.DataFrame(rows)
+    # Link both team names via Matchup is hard in one column; keep plain text + ranks.
+    display_cols = ["#", "Matchup", "Ranks", "Rank diff", "Combined Net", "Date", "Result"]
+    st.dataframe(
+        pdf[display_cols],
+        use_container_width=True,
+        hide_index=True,
+        column_config={
+            "#": st.column_config.NumberColumn("#", help="Locked display order.", width="small"),
+            "Matchup": st.column_config.TextColumn(
+                "Matchup",
+                help="Locked at week selection; does not reshuffle mid-week.",
+            ),
+            "Ranks": st.column_config.TextColumn(
+                "Ranks",
+                help="Statewide Net ranks at lock time.",
+            ),
+            "Rank diff": st.column_config.NumberColumn(
+                "Rank diff",
+                help="Absolute difference in Net ranks (selection criterion).",
+                width="small",
+            ),
+            "Combined Net": st.column_config.NumberColumn(
+                "Combined Net",
+                help="Sum of both teams' Net ratings at lock time (display sort).",
+                format="%.3f",
+            ),
+            "Date": st.column_config.TextColumn("Date"),
+            "Result": st.column_config.TextColumn(
+                "Result",
+                help="Updates in place when the game is final; slot stays fixed.",
+            ),
+        },
+    )
+
+
 def _game_result_label(game: dict) -> str | None:
     result = game.get("Result")
     if result:
@@ -4183,6 +4635,9 @@ def render_sport_page(sport: SportPageConfig) -> None:
             unsafe_allow_html=True,
         )
         _render_conference_strength_chart(conf_chart)
+
+    # Full-season Net ranks (df), not the conference/week-filtered leaderboard view.
+    _render_games_of_the_week(sport, df, season=season)
 
 
 def render_basketball_page() -> None:
