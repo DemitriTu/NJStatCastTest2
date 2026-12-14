@@ -15,17 +15,21 @@
 #   NJ_S3_BUCKET          (defaults in cache_storage.py)
 #   AWS_DEFAULT_REGION    (defaults to us-east-2)
 #
-# Schedule: SOS at 03:00 America/New_York (EST = UTC-5 → 08:00 UTC).
-# Use explicit UTC cron — the timezone: field was not honored (runs landed ~6–8pm ET).
-# During EDT (UTC-4) this is 04:00 local; adjust to "0 7 * * *" if you want 03:00 EDT.
-# Players job waits ~20m after SOS succeeds.
+# Schedule: ~03:17 America/New_York.
+# GitHub evaluates cron in UTC unless timezone is set. We set both so the
+# intended local time is explicit.
+# IMPORTANT: scheduled runs were still firing ~23:00 UTC (6pm ET) after the
+# earlier "0 8 * * *" change — GitHub can keep a stale schedule until the cron
+# string itself changes again. Keep this expression distinct from prior crons.
+# Odd minute avoids the busy top-of-hour queue. Players job waits ~20m after SOS.
 # Scheduled workflows only run from the default branch (main).
 
 name: Nightly basketball scrape
 
 on:
   schedule:
-    - cron: "0 8 * * *"
+    - cron: "17 3 * * *"
+      timezone: America/New_York
   workflow_dispatch:
     inputs:
       season:
