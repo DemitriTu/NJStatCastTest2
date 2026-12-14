@@ -665,6 +665,7 @@ def _collect_week_performances(players: list[dict]) -> dict[str, list[dict]]:
         player_slug = str(player.get("Player_Slug") or "").strip()
         team = str(player.get("Team") or "").strip()
         school_slug = str(player.get("School_Slug") or "").strip()
+        player_class = str(player.get("Class") or "").strip() or None
         for game in games:
             if not isinstance(game, dict):
                 continue
@@ -688,6 +689,7 @@ def _collect_week_performances(players: list[dict]) -> dict[str, list[dict]]:
                 "Player_Slug": player_slug,
                 "Team": team,
                 "School_Slug": school_slug,
+                "Class": player_class,
                 "Opponent": str(game.get("Opponent") or "").strip(),
                 "Opponent_Slug": str(game.get("Opponent_Slug") or "").strip() or None,
                 "Result": _game_result_label(game) or game.get("Result"),
@@ -3117,6 +3119,7 @@ def _render_performances_of_the_week(
         for c in [
             "Date",
             "Player",
+            "Class",
             "Team",
             "Conference",
             "Opponent",
