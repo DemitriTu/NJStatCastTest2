@@ -1905,11 +1905,45 @@ def _recompute_sos_on_dataframe(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def _repair_winner_loser_scores_in_games(games: list) -> tuple[list, int]:
+    """Flip PF/PA on losses still stored as NJ.com winner-loser (PF > PA on an L)."""
+    if not isinstance(games, list) or not games:
+        return games, 0
+    fixed = 0
+    out: list = []
+    for game in games:
+        if not isinstance(game, dict):
+            out.append(game)
+            continue
+        g = dict(game)
+        if g.get("Won") is False:
+            try:
+                pf_i, pa_i = int(g["PF"]), int(g["PA"])
+            except (TypeError, ValueError, KeyError):
+                out.append(g)
+                continue
+            if pf_i > pa_i:
+                g["PF"], g["PA"] = pa_i, pf_i
+                g["Margin"] = pa_i - pf_i
+                fixed += 1
+        out.append(g)
+    return out, fixed
+
+
 def _apply_nj_only_stats(df: pd.DataFrame) -> pd.DataFrame:
     """Replace season totals with stats from in-state games only (Opponent_Slug set)."""
     out = df.copy()
     if "Games" not in out.columns:
         return out
+
+    repaired_games: list = []
+    for _, row in out.iterrows():
+        games = row.get("Games")
+        fixed_games, _ = _repair_winner_loser_scores_in_games(
+            games if isinstance(games, list) else []
+        )
+        repaired_games.append(fixed_games)
+    out["Games"] = repaired_games
 
     for idx, row in out.iterrows():
         games = row.get("Games")

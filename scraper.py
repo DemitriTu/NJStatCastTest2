@@ -1291,12 +1291,62 @@ def _parse_schedule_game_row(row) -> dict | None:
         result_text = tds.nth(2).inner_text().strip()
         m = SCHEDULE_RESULT_RE.match(result_text)
         if m:
-            pf, pa = int(m.group(2)), int(m.group(3))
-            game["Won"] = m.group(1).upper() == "W"
+            # NJ.com schedule scores are winner-loser (W team-opp, L opp-team).
+            a, b = int(m.group(2)), int(m.group(3))
+            won = m.group(1).upper() == "W"
+            pf, pa = (a, b) if won else (b, a)
+            game["Won"] = won
             game["PF"] = pf
             game["PA"] = pa
             game["Margin"] = pf - pa
     return game
+
+
+def repair_winner_loser_game_scores(teams: list[dict]) -> int:
+    """Fix Games where losses still store winner-loser as PF/PA (PF > PA on an L).
+
+    Returns the number of game rows corrected. Recomputes team PF/PA/Avg_Margin
+    from all completed games when any row on that team was fixed.
+    """
+    fixed = 0
+    for team in teams:
+        games = team.get("Games")
+        if not isinstance(games, list) or not games:
+            continue
+        team_fixed = 0
+        for game in games:
+            if not isinstance(game, dict):
+                continue
+            if game.get("Won") is not False:
+                continue
+            pf = game.get("PF")
+            pa = game.get("PA")
+            try:
+                pf_i, pa_i = int(pf), int(pa)
+            except (TypeError, ValueError):
+                continue
+            if pf_i <= pa_i:
+                continue
+            game["PF"], game["PA"] = pa_i, pf_i
+            game["Margin"] = pa_i - pf_i
+            team_fixed += 1
+        if not team_fixed:
+            continue
+        fixed += team_fixed
+        completed = [
+            g
+            for g in games
+            if isinstance(g, dict) and g.get("PF") is not None and g.get("PA") is not None
+        ]
+        if not completed:
+            continue
+        pf_tot = sum(int(g["PF"]) for g in completed)
+        pa_tot = sum(int(g["PA"]) for g in completed)
+        gp = len(completed)
+        team["PF"] = pf_tot
+        team["PA"] = pa_tot
+        team["Avg_Margin"] = round((pf_tot - pa_tot) / gp, 3) if gp else 0.0
+    return fixed
 
 
 def _schedule_pace(min_interval: float | None = None) -> None:
@@ -1789,6 +1839,12 @@ def attach_schedule_and_sos(
         )
     for t in teams:
         t.setdefault("Games", [])
+    fixed = repair_winner_loser_game_scores(teams)
+    if fixed:
+        print(
+            f"scraper: repaired {fixed} loss game(s) with winner-loser PF/PA swapped",
+            file=sys.stderr,
+        )
     opponents_played = {
         (t.get("School_Slug") or "").strip(): _opponent_slugs_from_games(
             t.get("Games") or [],
@@ -1989,6 +2045,12 @@ def load_teams_from_cache(path: Path) -> list[dict]:
         raise ValueError("Cache file must be a list of teams or { \"teams\": [...] }.")
     if not teams:
         raise ValueError("Cache file contains no teams.")
+    fixed = repair_winner_loser_game_scores(teams)
+    if fixed:
+        print(
+            f"scraper: repaired {fixed} loss game(s) with winner-loser PF/PA swapped",
+            file=sys.stderr,
+        )
     return teams
 
 

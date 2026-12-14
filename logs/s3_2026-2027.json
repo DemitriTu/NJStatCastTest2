@@ -1,0 +1,4344 @@
+{
+  "last_updated": "2026-12-12T23:28:54.923007+00:00",
+  "teams": [
+    {
+      "Team": "Bernards",
+      "Wins": 1,
+      "Losses": 0,
+      "GP": 1,
+      "Win_Pct": 1.0,
+      "PF": 78,
+      "PA": 28,
+      "Avg_Margin": 50.0,
+      "School_Slug": "bernardsville-bernards",
+      "Conference": "Skyland",
+      "Opp_Win_Pct": null,
+      "Opp_Opp_Win_Pct": null,
+      "SOS": null,
+      "Games": [
+        {
+          "Opponent": "Franklin School (Jersey City)",
+          "Home": true,
+          "Date": "12/11",
+          "Won": true,
+          "PF": 75,
+          "PA": 28,
+          "Margin": 47,
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Watchung Hills",
+          "Home": false,
+          "Date": "12/15",
+          "Opponent_Slug": "warren-watchung-hills"
+        },
+        {
+          "Opponent": "Warren Hills",
+          "Home": true,
+          "Date": "12/17",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Central Jersey College Charter",
+          "Home": true,
+          "Date": "12/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Manville",
+          "Home": false,
+          "Date": "12/21",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Somerville",
+          "Home": false,
+          "Date": "1/5",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "North Hunterdon",
+          "Home": false,
+          "Date": "1/7",
+          "Opponent_Slug": "lambertville-south-hunterdon"
+        },
+        {
+          "Opponent": "Dayton",
+          "Home": false,
+          "Date": "1/9",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Delaware Valley",
+          "Home": true,
+          "Date": "1/12",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Watchung Hills",
+          "Home": true,
+          "Date": "1/14",
+          "Opponent_Slug": "warren-watchung-hills"
+        },
+        {
+          "Opponent": "Dunellen",
+          "Home": true,
+          "Date": "1/16",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Warren Hills",
+          "Home": false,
+          "Date": "1/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Somerville",
+          "Home": true,
+          "Date": "1/21",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Mendham",
+          "Home": false,
+          "Date": "1/23",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "North Hunterdon",
+          "Home": true,
+          "Date": "1/26",
+          "Opponent_Slug": "lambertville-south-hunterdon"
+        },
+        {
+          "Opponent": "South Hunterdon",
+          "Home": false,
+          "Date": "2/2",
+          "Opponent_Slug": "lambertville-south-hunterdon"
+        },
+        {
+          "Opponent": "Delaware Valley",
+          "Home": false,
+          "Date": "2/9",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "College Achieve Central",
+          "Home": false,
+          "Date": "2/11",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "New Providence",
+          "Home": true,
+          "Date": "2/13",
+          "Opponent_Slug": null,
+          "National": true
+        }
+      ],
+      "Opp_Win_Pct_Season": 0.5,
+      "Opp_Opp_Win_Pct_Season": 0.6667,
+      "SOS_Season": 0.5556
+    },
+    {
+      "Team": "Shabazz",
+      "Wins": 1,
+      "Losses": 0,
+      "GP": 1,
+      "Win_Pct": 1.0,
+      "PF": 84,
+      "PA": 35,
+      "Avg_Margin": 49.0,
+      "School_Slug": "newark-shabazz",
+      "Conference": "SEC",
+      "Opp_Win_Pct": null,
+      "Opp_Opp_Win_Pct": null,
+      "SOS": null,
+      "Games": [
+        {
+          "Opponent": "Newark Data Science",
+          "Home": true,
+          "Date": "12/7",
+          "Won": true,
+          "PF": 84,
+          "PA": 35,
+          "Margin": 49,
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "South Bronx Preparatory (NY)",
+          "Home": true,
+          "Date": "12/11",
+          "Won": true,
+          "PF": 60,
+          "PA": 24,
+          "Margin": 36,
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Montclair Kimberley",
+          "Home": false,
+          "Date": "12/12",
+          "Won": true,
+          "PF": 49,
+          "PA": 30,
+          "Margin": 19,
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Montclair",
+          "Home": true,
+          "Date": "12/15",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Central",
+          "Home": true,
+          "Date": "12/17",
+          "Opponent_Slug": "newark-newark-central"
+        },
+        {
+          "Opponent": "North Star Academy",
+          "Home": true,
+          "Date": "12/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Millburn",
+          "Home": false,
+          "Date": "12/22",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Teaneck",
+          "Home": false,
+          "Date": "1/1",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Northern Highlands",
+          "Home": true,
+          "Date": "1/2",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Orange",
+          "Home": false,
+          "Date": "1/5",
+          "Opponent_Slug": "orange-orange"
+        },
+        {
+          "Opponent": "Bloomfield",
+          "Home": false,
+          "Date": "1/7",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Colonia",
+          "Home": false,
+          "Date": "1/9",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Weequahic",
+          "Home": true,
+          "Date": "1/10",
+          "Opponent_Slug": "newark-weequahic"
+        },
+        {
+          "Opponent": "Montclair",
+          "Home": false,
+          "Date": "1/12",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Livingston",
+          "Home": false,
+          "Date": "1/14",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark East Side",
+          "Home": true,
+          "Date": "1/16",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Central",
+          "Home": false,
+          "Date": "1/19",
+          "Opponent_Slug": "newark-newark-central"
+        },
+        {
+          "Opponent": "Orange",
+          "Home": true,
+          "Date": "1/21",
+          "Opponent_Slug": "orange-orange"
+        },
+        {
+          "Opponent": "Ridgewood",
+          "Home": true,
+          "Date": "1/23",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Bloomfield",
+          "Home": true,
+          "Date": "1/26",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Livingston",
+          "Home": true,
+          "Date": "2/11",
+          "Opponent_Slug": null,
+          "National": true
+        }
+      ],
+      "Opp_Win_Pct_Season": 0.3333,
+      "Opp_Opp_Win_Pct_Season": 0.7222,
+      "SOS_Season": 0.463
+    },
+    {
+      "Team": "Newark Global Studies",
+      "Wins": 2,
+      "Losses": 0,
+      "GP": 2,
+      "Win_Pct": 1.0,
+      "PF": 125,
+      "PA": 43,
+      "Avg_Margin": 41.0,
+      "School_Slug": "newark-newark-global-studies",
+      "Conference": "SEC",
+      "Opp_Win_Pct": 0.0,
+      "Opp_Opp_Win_Pct": 1.0,
+      "SOS": 0.3333,
+      "Games": [
+        {
+          "Opponent": "Newark Fashion and Design",
+          "Home": true,
+          "Date": "12/8",
+          "Won": true,
+          "PF": 71,
+          "PA": 16,
+          "Margin": 55,
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Central",
+          "Home": true,
+          "Date": "12/10",
+          "Won": true,
+          "PF": 54,
+          "PA": 28,
+          "Margin": 26,
+          "Opponent_Slug": "newark-newark-central"
+        },
+        {
+          "Opponent": "Newark East Side",
+          "Home": true,
+          "Date": "12/12",
+          "Won": false,
+          "PF": 47,
+          "PA": 42,
+          "Margin": 5,
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Marion P. Thomas Charter",
+          "Home": true,
+          "Date": "12/14",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Academy",
+          "Home": false,
+          "Date": "12/15",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Verona",
+          "Home": false,
+          "Date": "12/17",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Barringer",
+          "Home": true,
+          "Date": "12/18",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "College Achieve Central",
+          "Home": true,
+          "Date": "12/21",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "North Star Academy",
+          "Home": true,
+          "Date": "12/22",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "University",
+          "Home": false,
+          "Date": "1/5",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Irvington",
+          "Home": false,
+          "Date": "1/7",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "West Caldwell Tech",
+          "Home": true,
+          "Date": "1/9",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Montclair Kimberley",
+          "Home": false,
+          "Date": "1/12",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Cedar Grove",
+          "Home": true,
+          "Date": "1/14",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Kearny",
+          "Home": true,
+          "Date": "1/16",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Thurgood Marshall Academy (NY)",
+          "Home": true,
+          "Date": "1/17",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Academy",
+          "Home": true,
+          "Date": "1/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Verona",
+          "Home": true,
+          "Date": "1/21",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Weequahic",
+          "Home": false,
+          "Date": "1/23",
+          "Opponent_Slug": "newark-weequahic"
+        },
+        {
+          "Opponent": "University",
+          "Home": true,
+          "Date": "1/26",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Montclair Kimberley",
+          "Home": true,
+          "Date": "2/2",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Eagle Academy",
+          "Home": true,
+          "Date": "2/5",
+          "Opponent_Slug": "newark-eagle-academy"
+        },
+        {
+          "Opponent": "Bard",
+          "Home": false,
+          "Date": "2/6",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Cedar Grove",
+          "Home": false,
+          "Date": "2/11",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Science Park",
+          "Home": false,
+          "Date": "2/22",
+          "Opponent_Slug": null,
+          "National": true
+        }
+      ],
+      "Opp_Win_Pct_Season": 0.6667,
+      "Opp_Opp_Win_Pct_Season": 0.6667,
+      "SOS_Season": 0.6667
+    },
+    {
+      "Team": "Princeton Day",
+      "Wins": 1,
+      "Losses": 0,
+      "GP": 1,
+      "Win_Pct": 1.0,
+      "PF": 63,
+      "PA": 24,
+      "Avg_Margin": 39.0,
+      "School_Slug": "princeton-princeton-day",
+      "Conference": "CVC",
+      "Opp_Win_Pct": 0.0,
+      "Opp_Opp_Win_Pct": 1.0,
+      "SOS": 0.3333,
+      "Games": [
+        {
+          "Opponent": "South Hunterdon",
+          "Home": true,
+          "Date": "12/11",
+          "Won": true,
+          "PF": 63,
+          "PA": 24,
+          "Margin": 39,
+          "Opponent_Slug": "lambertville-south-hunterdon"
+        },
+        {
+          "Opponent": "Hightstown",
+          "Home": true,
+          "Date": "12/16",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "West Windsor-Plainsboro South",
+          "Home": false,
+          "Date": "12/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Princeton",
+          "Home": false,
+          "Date": "12/22",
+          "Opponent_Slug": "princeton-princeton-day"
+        },
+        {
+          "Opponent": "Episcopal (PA)",
+          "Home": true,
+          "Date": "12/30",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Robbinsville",
+          "Home": true,
+          "Date": "1/5",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Trenton",
+          "Home": false,
+          "Date": "1/7",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Burlington Township",
+          "Home": false,
+          "Date": "1/11",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Steinert",
+          "Home": true,
+          "Date": "1/12",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Lawrence",
+          "Home": false,
+          "Date": "1/14",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "West Windsor-Plainsboro North",
+          "Home": false,
+          "Date": "1/16",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Hopewell Valley",
+          "Home": false,
+          "Date": "1/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Hamilton West",
+          "Home": false,
+          "Date": "1/21",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Solebury (PA)",
+          "Home": false,
+          "Date": "1/23",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Notre Dame",
+          "Home": false,
+          "Date": "1/26",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Nottingham",
+          "Home": true,
+          "Date": "1/28",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Ewing",
+          "Home": true,
+          "Date": "2/2",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "North Brunswick",
+          "Home": true,
+          "Date": "2/5",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Somerville",
+          "Home": false,
+          "Date": "2/18",
+          "Opponent_Slug": null,
+          "National": true
+        }
+      ],
+      "Opp_Win_Pct_Season": 0.0,
+      "Opp_Opp_Win_Pct_Season": 1.0,
+      "SOS_Season": 0.3333
+    },
+    {
+      "Team": "Hudson Catholic",
+      "Wins": 1,
+      "Losses": 0,
+      "GP": 1,
+      "Win_Pct": 1.0,
+      "PF": 71,
+      "PA": 32,
+      "Avg_Margin": 39.0,
+      "School_Slug": "jersey-city-hudson-catholic",
+      "Conference": "HCIAL",
+      "Opp_Win_Pct": null,
+      "Opp_Opp_Win_Pct": null,
+      "SOS": null,
+      "Games": [
+        {
+          "Opponent": "College Achieve Asbury Park",
+          "Home": true,
+          "Date": "12/8",
+          "Won": true,
+          "PF": 71,
+          "PA": 32,
+          "Margin": 39,
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Colonia",
+          "Home": false,
+          "Date": "12/12",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Dickinson",
+          "Home": false,
+          "Date": "12/17",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Christian Brothers",
+          "Home": true,
+          "Date": "12/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Tech",
+          "Home": false,
+          "Date": "1/1",
+          "Opponent_Slug": "newark-newark-tech"
+        },
+        {
+          "Opponent": "Bergen Catholic",
+          "Home": true,
+          "Date": "1/2",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "St. Peter's Prep",
+          "Home": true,
+          "Date": "1/5",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Phelps (PA)",
+          "Home": true,
+          "Date": "1/7",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Roselle Catholic",
+          "Home": true,
+          "Date": "1/10",
+          "Opponent_Slug": "roselle-roselle-catholic"
+        },
+        {
+          "Opponent": "Union City",
+          "Home": false,
+          "Date": "1/11",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Bayonne",
+          "Home": false,
+          "Date": "1/14",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Manasquan",
+          "Home": false,
+          "Date": "1/17",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Memorial",
+          "Home": true,
+          "Date": "1/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "St. Francis (NY)",
+          "Home": false,
+          "Date": "1/24",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Spire Academy (OH)",
+          "Home": true,
+          "Date": "1/28",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "DePaul",
+          "Home": false,
+          "Date": "2/1",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "North Bergen",
+          "Home": false,
+          "Date": "2/2",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Paramus Catholic",
+          "Home": false,
+          "Date": "2/5",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Cristo Rey (NY)",
+          "Home": true,
+          "Date": "2/7",
+          "Opponent_Slug": null,
+          "National": true
+        }
+      ],
+      "Opp_Win_Pct_Season": 1.0,
+      "Opp_Opp_Win_Pct_Season": 0.4333,
+      "SOS_Season": 0.8111
+    },
+    {
+      "Team": "American History",
+      "Wins": 1,
+      "Losses": 0,
+      "GP": 1,
+      "Win_Pct": 1.0,
+      "PF": 65,
+      "PA": 26,
+      "Avg_Margin": 39.0,
+      "School_Slug": "newark-american-history",
+      "Conference": "SEC",
+      "Opp_Win_Pct": 0.0,
+      "Opp_Opp_Win_Pct": 1.0,
+      "SOS": 0.3333,
+      "Games": [
+        {
+          "Opponent": "Golda Och",
+          "Home": true,
+          "Date": "12/10",
+          "Won": true,
+          "PF": 65,
+          "PA": 26,
+          "Margin": 39,
+          "Opponent_Slug": "west-orange-golda-och"
+        },
+        {
+          "Opponent": "Technology",
+          "Home": false,
+          "Date": "12/14",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Nutley",
+          "Home": true,
+          "Date": "12/15",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "West Caldwell Tech",
+          "Home": true,
+          "Date": "12/17",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "University",
+          "Home": true,
+          "Date": "12/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Montclair Kimberley",
+          "Home": false,
+          "Date": "12/22",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Belleville",
+          "Home": true,
+          "Date": "1/5",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Bard",
+          "Home": false,
+          "Date": "1/7",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Data Science",
+          "Home": true,
+          "Date": "1/8",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "College Achieve Paterson",
+          "Home": false,
+          "Date": "1/11",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Lincoln",
+          "Home": false,
+          "Date": "1/13",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Weequahic",
+          "Home": true,
+          "Date": "1/14",
+          "Opponent_Slug": "newark-weequahic"
+        },
+        {
+          "Opponent": "Bound Brook",
+          "Home": false,
+          "Date": "1/18",
+          "Opponent_Slug": "bound-brook-bound-brook"
+        },
+        {
+          "Opponent": "West Caldwell Tech",
+          "Home": false,
+          "Date": "1/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Belleville",
+          "Home": false,
+          "Date": "1/21",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Lab",
+          "Home": false,
+          "Date": "1/23",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Roselle",
+          "Home": false,
+          "Date": "1/25",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Bard",
+          "Home": true,
+          "Date": "1/26",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Verona",
+          "Home": true,
+          "Date": "2/2",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Roselle Park",
+          "Home": false,
+          "Date": "2/4",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Nutley",
+          "Home": false,
+          "Date": "2/9",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Weequahic",
+          "Home": false,
+          "Date": "2/11",
+          "Opponent_Slug": "newark-weequahic"
+        },
+        {
+          "Opponent": "Weehawken",
+          "Home": false,
+          "Date": "2/13",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Fashion and Design",
+          "Home": true,
+          "Date": "2/16",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Gateway Academy",
+          "Home": true,
+          "Date": "2/17",
+          "Opponent_Slug": null,
+          "National": true
+        }
+      ],
+      "Opp_Win_Pct_Season": 0.6667,
+      "Opp_Opp_Win_Pct_Season": 0.75,
+      "SOS_Season": 0.6944
+    },
+    {
+      "Team": "Union",
+      "Wins": 2,
+      "Losses": 0,
+      "GP": 2,
+      "Win_Pct": 1.0,
+      "PF": 140,
+      "PA": 67,
+      "Avg_Margin": 36.5,
+      "School_Slug": "union-union",
+      "Conference": "UCC",
+      "Opp_Win_Pct": 0.0,
+      "Opp_Opp_Win_Pct": 1.0,
+      "SOS": 0.3333,
+      "Games": [
+        {
+          "Opponent": "Marion P. Thomas Charter",
+          "Home": true,
+          "Date": "12/7",
+          "Won": true,
+          "PF": 72,
+          "PA": 28,
+          "Margin": 44,
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Fort Lee",
+          "Home": true,
+          "Date": "12/9",
+          "Won": true,
+          "PF": 68,
+          "PA": 39,
+          "Margin": 29,
+          "Opponent_Slug": "fort-lee-fort-lee"
+        },
+        {
+          "Opponent": "Red Bank Regional",
+          "Home": false,
+          "Date": "12/12",
+          "Won": false,
+          "PF": 68,
+          "PA": 35,
+          "Margin": 33,
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Roselle Catholic",
+          "Home": true,
+          "Date": "12/17",
+          "Opponent_Slug": "roselle-roselle-catholic"
+        },
+        {
+          "Opponent": "Scotch Plains-Fanwood",
+          "Home": true,
+          "Date": "12/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Elizabeth",
+          "Home": true,
+          "Date": "12/22",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Millburn",
+          "Home": false,
+          "Date": "12/28",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Old Bridge",
+          "Home": true,
+          "Date": "1/3",
+          "Opponent_Slug": "old-bridge-calvary-christian-old-bridge"
+        },
+        {
+          "Opponent": "Plainfield",
+          "Home": true,
+          "Date": "1/5",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Demarest",
+          "Home": true,
+          "Date": "1/9",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Linden",
+          "Home": true,
+          "Date": "1/12",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Roselle Catholic",
+          "Home": false,
+          "Date": "1/14",
+          "Opponent_Slug": "roselle-roselle-catholic"
+        },
+        {
+          "Opponent": "Westfield",
+          "Home": false,
+          "Date": "1/16",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Scotch Plains-Fanwood",
+          "Home": false,
+          "Date": "1/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Elizabeth",
+          "Home": false,
+          "Date": "1/21",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Dayton",
+          "Home": true,
+          "Date": "1/23",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Union City",
+          "Home": true,
+          "Date": "1/25",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Plainfield",
+          "Home": false,
+          "Date": "1/26",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Westfield",
+          "Home": true,
+          "Date": "1/28",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Union Catholic",
+          "Home": true,
+          "Date": "1/30",
+          "Opponent_Slug": "jersey-city-hudson-catholic"
+        },
+        {
+          "Opponent": "Linden",
+          "Home": false,
+          "Date": "2/2",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Union Catholic",
+          "Home": false,
+          "Date": "2/6",
+          "Opponent_Slug": "jersey-city-hudson-catholic"
+        }
+      ],
+      "Opp_Win_Pct_Season": 0.5,
+      "Opp_Opp_Win_Pct_Season": 0.8889,
+      "SOS_Season": 0.6296
+    },
+    {
+      "Team": "Newark Tech",
+      "Wins": 2,
+      "Losses": 0,
+      "GP": 2,
+      "Win_Pct": 1.0,
+      "PF": 139,
+      "PA": 80,
+      "Avg_Margin": 29.5,
+      "School_Slug": "newark-newark-tech",
+      "Conference": "SEC",
+      "Opp_Win_Pct": 0.0,
+      "Opp_Opp_Win_Pct": 1.0,
+      "SOS": 0.3333,
+      "Games": [
+        {
+          "Opponent": "Saddle River Day",
+          "Home": false,
+          "Date": "12/8",
+          "Won": true,
+          "PF": 79,
+          "PA": 34,
+          "Margin": 45,
+          "Opponent_Slug": "saddle-river-saddle-river-day"
+        },
+        {
+          "Opponent": "Patrick School",
+          "Home": true,
+          "Date": "12/10",
+          "Won": true,
+          "PF": 60,
+          "PA": 46,
+          "Margin": 14,
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Montclair",
+          "Home": false,
+          "Date": "12/12",
+          "Won": true,
+          "PF": 68,
+          "PA": 39,
+          "Margin": 29,
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Don Bosco Prep",
+          "Home": false,
+          "Date": "12/15",
+          "Opponent_Slug": "ramsey-don-bosco-prep"
+        },
+        {
+          "Opponent": "Payne Tech",
+          "Home": true,
+          "Date": "12/17",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "West Side",
+          "Home": false,
+          "Date": "12/19",
+          "Opponent_Slug": "newark-west-side"
+        },
+        {
+          "Opponent": "North Star Academy",
+          "Home": true,
+          "Date": "12/23",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Northern Highlands",
+          "Home": true,
+          "Date": "12/27",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Hudson Catholic",
+          "Home": true,
+          "Date": "1/1",
+          "Opponent_Slug": "jersey-city-hudson-catholic"
+        },
+        {
+          "Opponent": "St. Benedict's",
+          "Home": false,
+          "Date": "1/5",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Seton Hall Prep",
+          "Home": false,
+          "Date": "1/7",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark East Side",
+          "Home": true,
+          "Date": "1/9",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "East Orange",
+          "Home": true,
+          "Date": "1/12",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Arts",
+          "Home": true,
+          "Date": "1/14",
+          "Opponent_Slug": "newark-arts"
+        },
+        {
+          "Opponent": "Payne Tech",
+          "Home": false,
+          "Date": "1/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "St. Benedict's",
+          "Home": true,
+          "Date": "1/21",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "St. Mary (Ruth.)",
+          "Home": false,
+          "Date": "1/23",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Seton Hall Prep",
+          "Home": true,
+          "Date": "1/26",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "East Orange",
+          "Home": false,
+          "Date": "2/9",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Arts",
+          "Home": false,
+          "Date": "2/11",
+          "Opponent_Slug": "newark-arts"
+        }
+      ],
+      "Opp_Win_Pct_Season": 0.2,
+      "Opp_Opp_Win_Pct_Season": 0.8833,
+      "SOS_Season": 0.4278
+    },
+    {
+      "Team": "Bound Brook",
+      "Wins": 1,
+      "Losses": 0,
+      "GP": 1,
+      "Win_Pct": 1.0,
+      "PF": 83,
+      "PA": 57,
+      "Avg_Margin": 26.0,
+      "School_Slug": "bound-brook-bound-brook",
+      "Conference": "Skyland",
+      "Opp_Win_Pct": null,
+      "Opp_Opp_Win_Pct": null,
+      "SOS": null,
+      "Games": [
+        {
+          "Opponent": "Great Oaks Charter",
+          "Home": true,
+          "Date": "12/9",
+          "Won": true,
+          "PF": 83,
+          "PA": 57,
+          "Margin": 26,
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Voorhees",
+          "Home": false,
+          "Date": "12/15",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "South Hunterdon",
+          "Home": false,
+          "Date": "12/17",
+          "Opponent_Slug": "lambertville-south-hunterdon"
+        },
+        {
+          "Opponent": "Koinonia",
+          "Home": false,
+          "Date": "12/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Central Jersey College Charter",
+          "Home": true,
+          "Date": "12/29",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Manville",
+          "Home": true,
+          "Date": "1/5",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "College Achieve Central",
+          "Home": false,
+          "Date": "1/7",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Roselle Park",
+          "Home": true,
+          "Date": "1/9",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Oratory",
+          "Home": false,
+          "Date": "1/10",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Belvidere",
+          "Home": false,
+          "Date": "1/12",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Voorhees",
+          "Home": true,
+          "Date": "1/14",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Piscataway Magnet",
+          "Home": true,
+          "Date": "1/16",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "American History",
+          "Home": true,
+          "Date": "1/18",
+          "Opponent_Slug": "newark-american-history"
+        },
+        {
+          "Opponent": "South Hunterdon",
+          "Home": true,
+          "Date": "1/19",
+          "Opponent_Slug": "lambertville-south-hunterdon"
+        },
+        {
+          "Opponent": "Manville",
+          "Home": false,
+          "Date": "1/21",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Highland Park",
+          "Home": true,
+          "Date": "1/23",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Vocational",
+          "Home": false,
+          "Date": "1/25",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "College Achieve Central",
+          "Home": true,
+          "Date": "1/26",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "East Brunswick Magnet",
+          "Home": true,
+          "Date": "1/27",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Central Jersey College Charter",
+          "Home": false,
+          "Date": "2/2",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Wallkill Valley",
+          "Home": true,
+          "Date": "2/4",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Belvidere",
+          "Home": true,
+          "Date": "2/9",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Somerville",
+          "Home": true,
+          "Date": "2/10",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Dayton",
+          "Home": true,
+          "Date": "2/13",
+          "Opponent_Slug": null,
+          "National": true
+        }
+      ],
+      "Opp_Win_Pct_Season": 0.5,
+      "Opp_Opp_Win_Pct_Season": 0.8333,
+      "SOS_Season": 0.6111
+    },
+    {
+      "Team": "Eagle Academy",
+      "Wins": 1,
+      "Losses": 0,
+      "GP": 1,
+      "Win_Pct": 1.0,
+      "PF": 67,
+      "PA": 47,
+      "Avg_Margin": 20.0,
+      "School_Slug": "newark-eagle-academy",
+      "Conference": "SEC",
+      "Opp_Win_Pct": null,
+      "Opp_Opp_Win_Pct": null,
+      "SOS": null,
+      "Games": [
+        {
+          "Opponent": "Newark Fashion and Design",
+          "Home": true,
+          "Date": "12/11",
+          "Won": true,
+          "PF": 67,
+          "PA": 47,
+          "Margin": 20,
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Rahway",
+          "Home": false,
+          "Date": "12/15",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Belleville",
+          "Home": true,
+          "Date": "12/17",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Data Science",
+          "Home": true,
+          "Date": "12/21",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Bard",
+          "Home": false,
+          "Date": "12/23",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Lab",
+          "Home": false,
+          "Date": "1/5",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Technology",
+          "Home": true,
+          "Date": "1/7",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Barringer",
+          "Home": false,
+          "Date": "1/12",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Golda Och",
+          "Home": false,
+          "Date": "1/14",
+          "Opponent_Slug": "west-orange-golda-och"
+        },
+        {
+          "Opponent": "Bard",
+          "Home": false,
+          "Date": "1/15",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Thomas Edison Energy Charter",
+          "Home": true,
+          "Date": "1/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Lab",
+          "Home": true,
+          "Date": "1/21",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Fashion and Design",
+          "Home": true,
+          "Date": "1/22",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Technology",
+          "Home": false,
+          "Date": "1/26",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Global Studies",
+          "Home": false,
+          "Date": "2/5",
+          "Opponent_Slug": "newark-newark-global-studies"
+        },
+        {
+          "Opponent": "Barringer",
+          "Home": true,
+          "Date": "2/9",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Fashion and Design",
+          "Home": true,
+          "Date": "2/11",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Golda Och",
+          "Home": true,
+          "Date": "2/18",
+          "Opponent_Slug": "west-orange-golda-och"
+        }
+      ],
+      "Opp_Win_Pct_Season": 0.5,
+      "Opp_Opp_Win_Pct_Season": 0.8333,
+      "SOS_Season": 0.6111
+    },
+    {
+      "Team": "Watchung Hills",
+      "Wins": 2,
+      "Losses": 0,
+      "GP": 2,
+      "Win_Pct": 1.0,
+      "PF": 113,
+      "PA": 77,
+      "Avg_Margin": 18.0,
+      "School_Slug": "warren-watchung-hills",
+      "Conference": "Skyland",
+      "Opp_Win_Pct": 0.0,
+      "Opp_Opp_Win_Pct": 1.0,
+      "SOS": 0.3333,
+      "Games": [
+        {
+          "Opponent": "Newark Central",
+          "Home": true,
+          "Date": "12/9",
+          "Won": true,
+          "PF": 63,
+          "PA": 33,
+          "Margin": 30,
+          "Opponent_Slug": "newark-newark-central"
+        },
+        {
+          "Opponent": "Central Jersey College Charter",
+          "Home": true,
+          "Date": "12/11",
+          "Won": true,
+          "PF": 50,
+          "PA": 44,
+          "Margin": 6,
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Bernards",
+          "Home": true,
+          "Date": "12/15",
+          "Opponent_Slug": "bernardsville-bernards"
+        },
+        {
+          "Opponent": "Somerville",
+          "Home": true,
+          "Date": "12/17",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "College Achieve Central",
+          "Home": false,
+          "Date": "12/18",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Lakeland",
+          "Home": true,
+          "Date": "12/22",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Hopatcong",
+          "Home": false,
+          "Date": "12/23",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Summit",
+          "Home": false,
+          "Date": "12/28",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Delaware Valley",
+          "Home": false,
+          "Date": "1/5",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Warren Hills",
+          "Home": true,
+          "Date": "1/7",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Immaculata",
+          "Home": false,
+          "Date": "1/9",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "North Hunterdon",
+          "Home": false,
+          "Date": "1/12",
+          "Opponent_Slug": "lambertville-south-hunterdon"
+        },
+        {
+          "Opponent": "Bernards",
+          "Home": false,
+          "Date": "1/14",
+          "Opponent_Slug": "bernardsville-bernards"
+        },
+        {
+          "Opponent": "Somerville",
+          "Home": false,
+          "Date": "1/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Delaware Valley",
+          "Home": true,
+          "Date": "1/21",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Warren Hills",
+          "Home": false,
+          "Date": "1/26",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Rahway",
+          "Home": true,
+          "Date": "2/1",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Cranford",
+          "Home": true,
+          "Date": "2/4",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Perth Amboy",
+          "Home": false,
+          "Date": "2/6",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "North Hunterdon",
+          "Home": true,
+          "Date": "2/9",
+          "Opponent_Slug": "lambertville-south-hunterdon"
+        },
+        {
+          "Opponent": "Hunterdon Central",
+          "Home": true,
+          "Date": "2/11",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Voorhees",
+          "Home": false,
+          "Date": "2/16",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Mount Olive",
+          "Home": false,
+          "Date": "2/18",
+          "Opponent_Slug": null,
+          "National": true
+        }
+      ],
+      "Opp_Win_Pct_Season": 0.3333,
+      "Opp_Opp_Win_Pct_Season": 0.75,
+      "SOS_Season": 0.4722
+    },
+    {
+      "Team": "Roselle Catholic",
+      "Wins": 1,
+      "Losses": 0,
+      "GP": 1,
+      "Win_Pct": 1.0,
+      "PF": 65,
+      "PA": 52,
+      "Avg_Margin": 13.0,
+      "School_Slug": "roselle-roselle-catholic",
+      "Conference": "UCC",
+      "Opp_Win_Pct": 0.0,
+      "Opp_Opp_Win_Pct": 1.0,
+      "SOS": 0.3333,
+      "Games": [
+        {
+          "Opponent": "West Side",
+          "Home": true,
+          "Date": "12/8",
+          "Won": true,
+          "PF": 65,
+          "PA": 52,
+          "Margin": 13,
+          "Opponent_Slug": "newark-west-side"
+        },
+        {
+          "Opponent": "Union",
+          "Home": false,
+          "Date": "12/17",
+          "Opponent_Slug": "union-union"
+        },
+        {
+          "Opponent": "Westfield",
+          "Home": true,
+          "Date": "12/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Scotch Plains-Fanwood",
+          "Home": true,
+          "Date": "12/22",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Bergen Catholic",
+          "Home": false,
+          "Date": "12/23",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Central Dauphin (PA)",
+          "Home": false,
+          "Date": "12/27",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Christian Brothers",
+          "Home": true,
+          "Date": "1/3",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Union Catholic",
+          "Home": false,
+          "Date": "1/5",
+          "Opponent_Slug": "jersey-city-hudson-catholic"
+        },
+        {
+          "Opponent": "Elizabeth",
+          "Home": true,
+          "Date": "1/7",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Linden",
+          "Home": true,
+          "Date": "1/9",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Hudson Catholic",
+          "Home": false,
+          "Date": "1/10",
+          "Opponent_Slug": "jersey-city-hudson-catholic"
+        },
+        {
+          "Opponent": "Plainfield",
+          "Home": false,
+          "Date": "1/12",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Union",
+          "Home": true,
+          "Date": "1/14",
+          "Opponent_Slug": "union-union"
+        },
+        {
+          "Opponent": "Seton Hall Prep",
+          "Home": true,
+          "Date": "1/16",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Westfield",
+          "Home": false,
+          "Date": "1/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Scotch Plains-Fanwood",
+          "Home": false,
+          "Date": "1/21",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Union Catholic",
+          "Home": true,
+          "Date": "1/26",
+          "Opponent_Slug": "jersey-city-hudson-catholic"
+        },
+        {
+          "Opponent": "Elizabeth",
+          "Home": false,
+          "Date": "1/28",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Linden",
+          "Home": false,
+          "Date": "1/30",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Plainfield",
+          "Home": true,
+          "Date": "2/2",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "College Achieve Asbury Park",
+          "Home": true,
+          "Date": "2/4",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "DePaul",
+          "Home": false,
+          "Date": "2/6",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Camden",
+          "Home": true,
+          "Date": "2/9",
+          "Opponent_Slug": null,
+          "National": true
+        }
+      ],
+      "Opp_Win_Pct_Season": 0.6667,
+      "Opp_Opp_Win_Pct_Season": 0.7222,
+      "SOS_Season": 0.6852
+    },
+    {
+      "Team": "St. Joseph (Mont.)",
+      "Wins": 1,
+      "Losses": 0,
+      "GP": 1,
+      "Win_Pct": 1.0,
+      "PF": 54,
+      "PA": 46,
+      "Avg_Margin": 8.0,
+      "School_Slug": "montvale-st-joseph-mont",
+      "Conference": "Big North",
+      "Opp_Win_Pct": 0.0,
+      "Opp_Opp_Win_Pct": 1.0,
+      "SOS": 0.3333,
+      "Games": [
+        {
+          "Opponent": "Bridgewater-Raritan",
+          "Home": true,
+          "Date": "12/10",
+          "Won": true,
+          "PF": 54,
+          "PA": 46,
+          "Margin": 8,
+          "Opponent_Slug": "bridgewater-bridgewater-raritan"
+        },
+        {
+          "Opponent": "Albertus Magnus (NY)",
+          "Home": false,
+          "Date": "12/13",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Old Tappan",
+          "Home": true,
+          "Date": "12/17",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Cliffside Park",
+          "Home": false,
+          "Date": "12/22",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Boys' Latin (MD)",
+          "Home": false,
+          "Date": "12/27",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Cypress Bay (FL)",
+          "Home": false,
+          "Date": "12/29",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Miami Senior (FL)",
+          "Home": false,
+          "Date": "12/30",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "College Achieve Asbury Park",
+          "Home": true,
+          "Date": "1/1",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Paterson Charter",
+          "Home": false,
+          "Date": "1/2",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Bergen Catholic",
+          "Home": true,
+          "Date": "1/5",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Don Bosco Prep",
+          "Home": true,
+          "Date": "1/7",
+          "Opponent_Slug": "ramsey-don-bosco-prep"
+        },
+        {
+          "Opponent": "Rutgers Prep",
+          "Home": true,
+          "Date": "1/10",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Paramus Catholic",
+          "Home": false,
+          "Date": "1/14",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "DePaul",
+          "Home": false,
+          "Date": "1/16",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Linden",
+          "Home": true,
+          "Date": "1/17",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Paramus",
+          "Home": true,
+          "Date": "1/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Ramsey",
+          "Home": false,
+          "Date": "1/21",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "River Dell",
+          "Home": true,
+          "Date": "1/26",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Bergen Catholic",
+          "Home": false,
+          "Date": "2/2",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Don Bosco Prep",
+          "Home": false,
+          "Date": "2/4",
+          "Opponent_Slug": "ramsey-don-bosco-prep"
+        },
+        {
+          "Opponent": "Yeshivah of Flatbush (NY)",
+          "Home": true,
+          "Date": "2/7",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Paramus Catholic",
+          "Home": true,
+          "Date": "2/11",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "DePaul",
+          "Home": true,
+          "Date": "2/16",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Ridgefield Park",
+          "Home": false,
+          "Date": "2/18",
+          "Opponent_Slug": null,
+          "National": true
+        }
+      ],
+      "Opp_Win_Pct_Season": 0.0,
+      "Opp_Opp_Win_Pct_Season": 1.0,
+      "SOS_Season": 0.3333
+    },
+    {
+      "Team": "Hillsborough",
+      "Wins": 1,
+      "Losses": 0,
+      "GP": 1,
+      "Win_Pct": 1.0,
+      "PF": 45,
+      "PA": 39,
+      "Avg_Margin": 6.0,
+      "School_Slug": "hillsborough-hillsborough",
+      "Conference": "Skyland",
+      "Opp_Win_Pct": 0.0,
+      "Opp_Opp_Win_Pct": 1.0,
+      "SOS": 0.3333,
+      "Games": [
+        {
+          "Opponent": "Don Bosco Prep",
+          "Home": false,
+          "Date": "12/11",
+          "Won": true,
+          "PF": 45,
+          "PA": 39,
+          "Margin": 6,
+          "Opponent_Slug": "ramsey-don-bosco-prep"
+        },
+        {
+          "Opponent": "Pingry",
+          "Home": false,
+          "Date": "12/15",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Immaculata",
+          "Home": false,
+          "Date": "12/17",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Morris Catholic",
+          "Home": true,
+          "Date": "12/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Madison",
+          "Home": false,
+          "Date": "12/23",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Academy",
+          "Home": false,
+          "Date": "12/28",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Arts",
+          "Home": false,
+          "Date": "1/1",
+          "Opponent_Slug": "newark-arts"
+        },
+        {
+          "Opponent": "Franklin",
+          "Home": false,
+          "Date": "1/5",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Rutgers Prep",
+          "Home": true,
+          "Date": "1/7",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "St. Joseph (Met.)",
+          "Home": true,
+          "Date": "1/9",
+          "Opponent_Slug": "montvale-st-joseph-mont"
+        },
+        {
+          "Opponent": "Montgomery",
+          "Home": true,
+          "Date": "1/12",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "St. Thomas Aquinas",
+          "Home": true,
+          "Date": "1/14",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Old Bridge",
+          "Home": false,
+          "Date": "1/16",
+          "Opponent_Slug": "old-bridge-calvary-christian-old-bridge"
+        },
+        {
+          "Opponent": "Phillipsburg",
+          "Home": true,
+          "Date": "1/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Hunterdon Central",
+          "Home": true,
+          "Date": "1/21",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Toms River North",
+          "Home": false,
+          "Date": "1/23",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Bridgewater-Raritan",
+          "Home": true,
+          "Date": "1/26",
+          "Opponent_Slug": "bridgewater-bridgewater-raritan"
+        },
+        {
+          "Opponent": "Ridge",
+          "Home": false,
+          "Date": "1/28",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "East Brunswick",
+          "Home": true,
+          "Date": "1/30",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Gill St. Bernard's",
+          "Home": false,
+          "Date": "2/9",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Montclair",
+          "Home": true,
+          "Date": "2/18",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "West Windsor-Plainsboro North",
+          "Home": true,
+          "Date": "2/20",
+          "Opponent_Slug": null,
+          "National": true
+        }
+      ],
+      "Opp_Win_Pct_Season": 0.2,
+      "Opp_Opp_Win_Pct_Season": 0.6875,
+      "SOS_Season": 0.3625
+    },
+    {
+      "Team": "Weequahic",
+      "Wins": 1,
+      "Losses": 0,
+      "GP": 1,
+      "Win_Pct": 1.0,
+      "PF": 64,
+      "PA": 60,
+      "Avg_Margin": 4.0,
+      "School_Slug": "newark-weequahic",
+      "Conference": "SEC",
+      "Opp_Win_Pct": 0.0,
+      "Opp_Opp_Win_Pct": 1.0,
+      "SOS": 0.3333,
+      "Games": [
+        {
+          "Opponent": "Orange",
+          "Home": true,
+          "Date": "12/10",
+          "Won": true,
+          "PF": 64,
+          "PA": 60,
+          "Margin": 4,
+          "Opponent_Slug": "orange-orange"
+        },
+        {
+          "Opponent": "Teaneck",
+          "Home": true,
+          "Date": "12/12",
+          "Won": false,
+          "PF": 75,
+          "PA": 58,
+          "Margin": 17,
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Nutley",
+          "Home": false,
+          "Date": "12/17",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Lab",
+          "Home": false,
+          "Date": "12/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Barringer",
+          "Home": true,
+          "Date": "12/22",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "West Caldwell Tech",
+          "Home": false,
+          "Date": "1/5",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Belleville",
+          "Home": false,
+          "Date": "1/7",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "University",
+          "Home": false,
+          "Date": "1/9",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Shabazz",
+          "Home": false,
+          "Date": "1/10",
+          "Opponent_Slug": "newark-shabazz"
+        },
+        {
+          "Opponent": "Bard",
+          "Home": true,
+          "Date": "1/12",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "American History",
+          "Home": false,
+          "Date": "1/14",
+          "Opponent_Slug": "newark-american-history"
+        },
+        {
+          "Opponent": "West Caldwell Tech",
+          "Home": true,
+          "Date": "1/16",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Livingston",
+          "Home": true,
+          "Date": "1/17",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Nutley",
+          "Home": true,
+          "Date": "1/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Global Studies",
+          "Home": true,
+          "Date": "1/23",
+          "Opponent_Slug": "newark-newark-global-studies"
+        },
+        {
+          "Opponent": "Belleville",
+          "Home": true,
+          "Date": "2/2",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Dickinson",
+          "Home": true,
+          "Date": "2/4",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Bard",
+          "Home": false,
+          "Date": "2/9",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "American History",
+          "Home": true,
+          "Date": "2/11",
+          "Opponent_Slug": "newark-american-history"
+        },
+        {
+          "Opponent": "Hoboken",
+          "Home": true,
+          "Date": "2/18",
+          "Opponent_Slug": null,
+          "National": true
+        }
+      ],
+      "Opp_Win_Pct_Season": 0.75,
+      "Opp_Opp_Win_Pct_Season": 0.5833,
+      "SOS_Season": 0.6944
+    },
+    {
+      "Team": "Orange",
+      "Wins": 0,
+      "Losses": 1,
+      "GP": 1,
+      "Win_Pct": 0.0,
+      "PF": 60,
+      "PA": 64,
+      "Avg_Margin": -4.0,
+      "School_Slug": "orange-orange",
+      "Conference": "SEC",
+      "Opp_Win_Pct": 1.0,
+      "Opp_Opp_Win_Pct": 0.0,
+      "SOS": 0.6667,
+      "Games": [
+        {
+          "Opponent": "Weequahic",
+          "Home": false,
+          "Date": "12/10",
+          "Won": false,
+          "PF": 64,
+          "PA": 60,
+          "Margin": 4,
+          "Opponent_Slug": "newark-weequahic"
+        },
+        {
+          "Opponent": "Northern Highlands",
+          "Home": true,
+          "Date": "12/12",
+          "Won": true,
+          "PF": 51,
+          "PA": 49,
+          "Margin": 2,
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "St. John Vianney",
+          "Home": false,
+          "Date": "12/15",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Livingston",
+          "Home": true,
+          "Date": "12/17",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark East Side",
+          "Home": false,
+          "Date": "12/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Piscataway",
+          "Home": true,
+          "Date": "12/21",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Hunterdon Central",
+          "Home": true,
+          "Date": "12/23",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Passaic Tech",
+          "Home": false,
+          "Date": "12/26",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Shabazz",
+          "Home": true,
+          "Date": "1/5",
+          "Opponent_Slug": "newark-shabazz"
+        },
+        {
+          "Opponent": "Montclair",
+          "Home": false,
+          "Date": "1/7",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "West Essex",
+          "Home": true,
+          "Date": "1/9",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Central",
+          "Home": true,
+          "Date": "1/12",
+          "Opponent_Slug": "newark-newark-central"
+        },
+        {
+          "Opponent": "Bloomfield",
+          "Home": false,
+          "Date": "1/14",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Millburn",
+          "Home": true,
+          "Date": "1/16",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "East Orange",
+          "Home": true,
+          "Date": "1/18",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Livingston",
+          "Home": false,
+          "Date": "1/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Shabazz",
+          "Home": false,
+          "Date": "1/21",
+          "Opponent_Slug": "newark-shabazz"
+        },
+        {
+          "Opponent": "Science Park",
+          "Home": false,
+          "Date": "1/23",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Montclair",
+          "Home": true,
+          "Date": "2/2",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Central",
+          "Home": false,
+          "Date": "2/9",
+          "Opponent_Slug": "newark-newark-central"
+        },
+        {
+          "Opponent": "Bloomfield",
+          "Home": true,
+          "Date": "2/11",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Marion P. Thomas Charter",
+          "Home": true,
+          "Date": "2/13",
+          "Opponent_Slug": null,
+          "National": true
+        }
+      ],
+      "Opp_Win_Pct_Season": 0.6667,
+      "Opp_Opp_Win_Pct_Season": 0.6111,
+      "SOS_Season": 0.6481
+    },
+    {
+      "Team": "Don Bosco Prep",
+      "Wins": 0,
+      "Losses": 1,
+      "GP": 1,
+      "Win_Pct": 0.0,
+      "PF": 39,
+      "PA": 45,
+      "Avg_Margin": -6.0,
+      "School_Slug": "ramsey-don-bosco-prep",
+      "Conference": "Big North",
+      "Opp_Win_Pct": 1.0,
+      "Opp_Opp_Win_Pct": 0.0,
+      "SOS": 0.6667,
+      "Games": [
+        {
+          "Opponent": "Hillsborough",
+          "Home": true,
+          "Date": "12/11",
+          "Won": false,
+          "PF": 45,
+          "PA": 39,
+          "Margin": 6,
+          "Opponent_Slug": "hillsborough-hillsborough"
+        },
+        {
+          "Opponent": "Our Lady of Lourdes (NY)",
+          "Home": true,
+          "Date": "12/12",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Tech",
+          "Home": true,
+          "Date": "12/15",
+          "Opponent_Slug": "newark-newark-tech"
+        },
+        {
+          "Opponent": "Paterson Kennedy",
+          "Home": false,
+          "Date": "12/17",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Gill St. Bernard's",
+          "Home": false,
+          "Date": "12/20",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Passaic",
+          "Home": true,
+          "Date": "12/22",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Rutgers Prep",
+          "Home": false,
+          "Date": "1/3",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Paramus Catholic",
+          "Home": false,
+          "Date": "1/5",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "St. Joseph (Mont.)",
+          "Home": false,
+          "Date": "1/7",
+          "Opponent_Slug": "montvale-st-joseph-mont"
+        },
+        {
+          "Opponent": "Bergen Catholic",
+          "Home": true,
+          "Date": "1/12",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "DePaul",
+          "Home": true,
+          "Date": "1/14",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Ramapo",
+          "Home": true,
+          "Date": "1/21",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Tenafly",
+          "Home": false,
+          "Date": "1/26",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "St. Rose",
+          "Home": true,
+          "Date": "1/28",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Paramus Catholic",
+          "Home": true,
+          "Date": "2/2",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "St. Joseph (Mont.)",
+          "Home": true,
+          "Date": "2/4",
+          "Opponent_Slug": "montvale-st-joseph-mont"
+        },
+        {
+          "Opponent": "Bergen Catholic",
+          "Home": false,
+          "Date": "2/9",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "DePaul",
+          "Home": false,
+          "Date": "2/11",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Passaic Tech",
+          "Home": true,
+          "Date": "2/18",
+          "Opponent_Slug": null,
+          "National": true
+        }
+      ],
+      "Opp_Win_Pct_Season": 1.0,
+      "Opp_Opp_Win_Pct_Season": 0.1333,
+      "SOS_Season": 0.7111
+    },
+    {
+      "Team": "Bridgewater-Raritan",
+      "Wins": 0,
+      "Losses": 1,
+      "GP": 1,
+      "Win_Pct": 0.0,
+      "PF": 46,
+      "PA": 54,
+      "Avg_Margin": -8.0,
+      "School_Slug": "bridgewater-bridgewater-raritan",
+      "Conference": "Skyland",
+      "Opp_Win_Pct": 1.0,
+      "Opp_Opp_Win_Pct": 0.0,
+      "SOS": 0.6667,
+      "Games": [
+        {
+          "Opponent": "St. Joseph (Mont.)",
+          "Home": false,
+          "Date": "12/10",
+          "Won": false,
+          "PF": 54,
+          "PA": 46,
+          "Margin": 8,
+          "Opponent_Slug": "montvale-st-joseph-mont"
+        },
+        {
+          "Opponent": "Franklin",
+          "Home": true,
+          "Date": "12/15",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Rutgers Prep",
+          "Home": false,
+          "Date": "12/17",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Somerville",
+          "Home": false,
+          "Date": "12/22",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Hamilton West",
+          "Home": true,
+          "Date": "12/28",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Montgomery",
+          "Home": false,
+          "Date": "12/30",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Notre Dame",
+          "Home": true,
+          "Date": "1/4",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Wayne Hills",
+          "Home": true,
+          "Date": "1/9",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Phillipsburg",
+          "Home": false,
+          "Date": "1/12",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Hunterdon Central",
+          "Home": true,
+          "Date": "1/14",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Gill St. Bernard's",
+          "Home": true,
+          "Date": "1/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Ridge",
+          "Home": false,
+          "Date": "1/21",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "North Plainfield",
+          "Home": false,
+          "Date": "1/23",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Hillsborough",
+          "Home": false,
+          "Date": "1/26",
+          "Opponent_Slug": "hillsborough-hillsborough"
+        },
+        {
+          "Opponent": "Pingry",
+          "Home": true,
+          "Date": "1/28",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Immaculata",
+          "Home": false,
+          "Date": "2/9",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Lawrence",
+          "Home": true,
+          "Date": "2/13",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Delaware Valley",
+          "Home": true,
+          "Date": "2/16",
+          "Opponent_Slug": null,
+          "National": true
+        }
+      ],
+      "Opp_Win_Pct_Season": 1.0,
+      "Opp_Opp_Win_Pct_Season": 0.1,
+      "SOS_Season": 0.7
+    },
+    {
+      "Team": "Arts",
+      "Wins": 0,
+      "Losses": 1,
+      "GP": 1,
+      "Win_Pct": 0.0,
+      "PF": 60,
+      "PA": 73,
+      "Avg_Margin": -13.0,
+      "School_Slug": "newark-arts",
+      "Conference": "SEC",
+      "Opp_Win_Pct": null,
+      "Opp_Opp_Win_Pct": null,
+      "SOS": null,
+      "Games": [
+        {
+          "Opponent": "Life Center",
+          "Home": true,
+          "Date": "12/8",
+          "Won": false,
+          "PF": 73,
+          "PA": 60,
+          "Margin": 13,
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Dover (DE)",
+          "Home": false,
+          "Date": "12/11",
+          "Won": false,
+          "PF": 60,
+          "PA": 50,
+          "Margin": 10,
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Neumann Goretti (PA)",
+          "Home": false,
+          "Date": "12/13",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Seton Hall Prep",
+          "Home": false,
+          "Date": "12/15",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Long Island Lutheran (NY)",
+          "Home": false,
+          "Date": "12/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Payne Tech",
+          "Home": false,
+          "Date": "12/22",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Hillsborough",
+          "Home": true,
+          "Date": "1/1",
+          "Opponent_Slug": "hillsborough-hillsborough"
+        },
+        {
+          "Opponent": "Bishop McNamara (MD)",
+          "Home": true,
+          "Date": "1/8",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Union Catholic",
+          "Home": false,
+          "Date": "1/9",
+          "Opponent_Slug": "jersey-city-hudson-catholic"
+        },
+        {
+          "Opponent": "St. Benedict's",
+          "Home": true,
+          "Date": "1/12",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Tech",
+          "Home": false,
+          "Date": "1/14",
+          "Opponent_Slug": "newark-newark-tech"
+        },
+        {
+          "Opponent": "Seton Hall Prep",
+          "Home": true,
+          "Date": "1/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Payne Tech",
+          "Home": true,
+          "Date": "1/21",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "West Side",
+          "Home": true,
+          "Date": "1/23",
+          "Opponent_Slug": "newark-west-side"
+        },
+        {
+          "Opponent": "Columbia",
+          "Home": false,
+          "Date": "1/25",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "East Orange",
+          "Home": false,
+          "Date": "1/26",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "East Orange",
+          "Home": true,
+          "Date": "2/2",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "St. Benedict's",
+          "Home": false,
+          "Date": "2/9",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Tech",
+          "Home": true,
+          "Date": "2/11",
+          "Opponent_Slug": "newark-newark-tech"
+        }
+      ],
+      "Opp_Win_Pct_Season": 0.75,
+      "Opp_Opp_Win_Pct_Season": 0.5167,
+      "SOS_Season": 0.6722
+    },
+    {
+      "Team": "West Side",
+      "Wins": 0,
+      "Losses": 1,
+      "GP": 1,
+      "Win_Pct": 0.0,
+      "PF": 52,
+      "PA": 65,
+      "Avg_Margin": -13.0,
+      "School_Slug": "newark-west-side",
+      "Conference": "SEC",
+      "Opp_Win_Pct": 1.0,
+      "Opp_Opp_Win_Pct": 0.0,
+      "SOS": 0.6667,
+      "Games": [
+        {
+          "Opponent": "Roselle Catholic",
+          "Home": false,
+          "Date": "12/8",
+          "Won": false,
+          "PF": 65,
+          "PA": 52,
+          "Margin": 13,
+          "Opponent_Slug": "roselle-roselle-catholic"
+        },
+        {
+          "Opponent": "Canarsie (NY)",
+          "Home": true,
+          "Date": "12/11",
+          "Won": true,
+          "PF": 67,
+          "PA": 66,
+          "Margin": 1,
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Millburn",
+          "Home": false,
+          "Date": "12/15",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Collegiate",
+          "Home": true,
+          "Date": "12/17",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Tech",
+          "Home": true,
+          "Date": "12/19",
+          "Opponent_Slug": "newark-newark-tech"
+        },
+        {
+          "Opponent": "Bloomfield",
+          "Home": false,
+          "Date": "12/22",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Dwight-Englewood",
+          "Home": true,
+          "Date": "1/3",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Columbia",
+          "Home": true,
+          "Date": "1/7",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Payne Tech",
+          "Home": true,
+          "Date": "1/9",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Ewing",
+          "Home": true,
+          "Date": "1/10",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Caldwell",
+          "Home": false,
+          "Date": "1/12",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark East Side",
+          "Home": false,
+          "Date": "1/14",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Millburn",
+          "Home": true,
+          "Date": "1/21",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Arts",
+          "Home": false,
+          "Date": "1/23",
+          "Opponent_Slug": "newark-arts"
+        },
+        {
+          "Opponent": "Trenton",
+          "Home": true,
+          "Date": "1/24",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Columbia",
+          "Home": false,
+          "Date": "2/2",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Livingston",
+          "Home": true,
+          "Date": "2/8",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Caldwell",
+          "Home": true,
+          "Date": "2/9",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark East Side",
+          "Home": true,
+          "Date": "2/11",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Collegiate",
+          "Home": false,
+          "Date": "2/15",
+          "Opponent_Slug": null,
+          "National": true
+        }
+      ],
+      "Opp_Win_Pct_Season": 0.6667,
+      "Opp_Opp_Win_Pct_Season": 0.5389,
+      "SOS_Season": 0.6241
+    },
+    {
+      "Team": "Calvary Christian (Old Bridge)",
+      "Wins": 0,
+      "Losses": 1,
+      "GP": 1,
+      "Win_Pct": 0.0,
+      "PF": 46,
+      "PA": 65,
+      "Avg_Margin": -19.0,
+      "School_Slug": "old-bridge-calvary-christian-old-bridge",
+      "Conference": "GMC",
+      "Opp_Win_Pct": null,
+      "Opp_Opp_Win_Pct": null,
+      "SOS": null,
+      "Games": [
+        {
+          "Opponent": "Noor-ul-iman/Al-Ghazaly",
+          "Home": true,
+          "Date": "12/9",
+          "Won": false,
+          "PF": 65,
+          "PA": 46,
+          "Margin": 19,
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "New Brunswick",
+          "Home": true,
+          "Date": "12/14",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Wardlaw-Hartridge",
+          "Home": false,
+          "Date": "12/18",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Piscataway Magnet",
+          "Home": true,
+          "Date": "12/21",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "South Amboy",
+          "Home": false,
+          "Date": "12/22",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Keyport",
+          "Home": true,
+          "Date": "12/30",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Dunellen",
+          "Home": true,
+          "Date": "1/4",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "East Brunswick Magnet",
+          "Home": false,
+          "Date": "1/6",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Perth Amboy Magnet",
+          "Home": true,
+          "Date": "1/8",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "South River",
+          "Home": false,
+          "Date": "1/11",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Somerset Tech",
+          "Home": true,
+          "Date": "1/13",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Highland Park",
+          "Home": false,
+          "Date": "1/15",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "South Amboy",
+          "Home": false,
+          "Date": "1/16",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "East Brunswick Magnet",
+          "Home": true,
+          "Date": "1/18",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Somerset Tech",
+          "Home": false,
+          "Date": "1/20",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Wardlaw-Hartridge",
+          "Home": true,
+          "Date": "1/22",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Perth Amboy Magnet",
+          "Home": false,
+          "Date": "2/1",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Henry Hudson",
+          "Home": false,
+          "Date": "2/17",
+          "Opponent_Slug": null,
+          "National": true
+        }
+      ],
+      "Opp_Win_Pct_Season": null,
+      "Opp_Opp_Win_Pct_Season": null,
+      "SOS_Season": null
+    },
+    {
+      "Team": "Newark Central",
+      "Wins": 0,
+      "Losses": 2,
+      "GP": 2,
+      "Win_Pct": 0.0,
+      "PF": 60,
+      "PA": 117,
+      "Avg_Margin": -28.5,
+      "School_Slug": "newark-newark-central",
+      "Conference": "SEC",
+      "Opp_Win_Pct": 1.0,
+      "Opp_Opp_Win_Pct": 0.0,
+      "SOS": 0.6667,
+      "Games": [
+        {
+          "Opponent": "Watchung Hills",
+          "Home": false,
+          "Date": "12/9",
+          "Won": false,
+          "PF": 63,
+          "PA": 33,
+          "Margin": 30,
+          "Opponent_Slug": "warren-watchung-hills"
+        },
+        {
+          "Opponent": "Newark Global Studies",
+          "Home": false,
+          "Date": "12/10",
+          "Won": false,
+          "PF": 54,
+          "PA": 28,
+          "Margin": 26,
+          "Opponent_Slug": "newark-newark-global-studies"
+        },
+        {
+          "Opponent": "West Caldwell Tech",
+          "Home": true,
+          "Date": "12/14",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Shabazz",
+          "Home": false,
+          "Date": "12/17",
+          "Opponent_Slug": "newark-shabazz"
+        },
+        {
+          "Opponent": "Newark Collegiate",
+          "Home": false,
+          "Date": "12/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark East Side",
+          "Home": false,
+          "Date": "12/20",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Caldwell",
+          "Home": true,
+          "Date": "12/22",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Bloomfield",
+          "Home": true,
+          "Date": "1/5",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Livingston",
+          "Home": true,
+          "Date": "1/7",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "North Star Academy",
+          "Home": false,
+          "Date": "1/9",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Orange",
+          "Home": false,
+          "Date": "1/12",
+          "Opponent_Slug": "orange-orange"
+        },
+        {
+          "Opponent": "Montclair",
+          "Home": true,
+          "Date": "1/14",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Fashion and Design",
+          "Home": true,
+          "Date": "1/15",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Shabazz",
+          "Home": true,
+          "Date": "1/19",
+          "Opponent_Slug": "newark-shabazz"
+        },
+        {
+          "Opponent": "Bloomfield",
+          "Home": false,
+          "Date": "1/21",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Irvington",
+          "Home": true,
+          "Date": "1/23",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Livingston",
+          "Home": false,
+          "Date": "1/26",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Data Science",
+          "Home": true,
+          "Date": "2/4",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Orange",
+          "Home": true,
+          "Date": "2/9",
+          "Opponent_Slug": "orange-orange"
+        },
+        {
+          "Opponent": "Montclair",
+          "Home": false,
+          "Date": "2/11",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Data Science",
+          "Home": false,
+          "Date": "2/18",
+          "Opponent_Slug": null,
+          "National": true
+        }
+      ],
+      "Opp_Win_Pct_Season": 0.75,
+      "Opp_Opp_Win_Pct_Season": 0.5,
+      "SOS_Season": 0.6667
+    },
+    {
+      "Team": "Fort Lee",
+      "Wins": 0,
+      "Losses": 1,
+      "GP": 1,
+      "Win_Pct": 0.0,
+      "PF": 39,
+      "PA": 68,
+      "Avg_Margin": -29.0,
+      "School_Slug": "fort-lee-fort-lee",
+      "Conference": "Big North",
+      "Opp_Win_Pct": 1.0,
+      "Opp_Opp_Win_Pct": 0.0,
+      "SOS": 0.6667,
+      "Games": [
+        {
+          "Opponent": "Union",
+          "Home": false,
+          "Date": "12/9",
+          "Won": false,
+          "PF": 68,
+          "PA": 39,
+          "Margin": 29,
+          "Opponent_Slug": "union-union"
+        },
+        {
+          "Opponent": "Ramsey",
+          "Home": false,
+          "Date": "12/17",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Mahwah",
+          "Home": true,
+          "Date": "12/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Pascack Hills",
+          "Home": true,
+          "Date": "12/22",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Memorial",
+          "Home": true,
+          "Date": "12/27",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Bergenfield",
+          "Home": false,
+          "Date": "1/5",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Dwight-Morrow",
+          "Home": true,
+          "Date": "1/7",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Dumont",
+          "Home": false,
+          "Date": "1/12",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Ridgefield Park",
+          "Home": false,
+          "Date": "1/14",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Cliffside Park",
+          "Home": true,
+          "Date": "1/16",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Bergen Charter",
+          "Home": true,
+          "Date": "1/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Westwood",
+          "Home": false,
+          "Date": "1/21",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Leonia",
+          "Home": true,
+          "Date": "1/25",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Pascack Valley",
+          "Home": false,
+          "Date": "1/26",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Bergenfield",
+          "Home": true,
+          "Date": "2/2",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Dwight-Morrow",
+          "Home": false,
+          "Date": "2/4",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Fair Lawn",
+          "Home": true,
+          "Date": "2/6",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Dumont",
+          "Home": true,
+          "Date": "2/9",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Ridgefield Park",
+          "Home": true,
+          "Date": "2/11",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Hawthorne Christian",
+          "Home": true,
+          "Date": "2/15",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Cliffside Park",
+          "Home": false,
+          "Date": "2/16",
+          "Opponent_Slug": null,
+          "National": true
+        }
+      ],
+      "Opp_Win_Pct_Season": 1.0,
+      "Opp_Opp_Win_Pct_Season": 0.5,
+      "SOS_Season": 0.8333
+    },
+    {
+      "Team": "Golda Och",
+      "Wins": 0,
+      "Losses": 1,
+      "GP": 1,
+      "Win_Pct": 0.0,
+      "PF": 26,
+      "PA": 65,
+      "Avg_Margin": -39.0,
+      "School_Slug": "west-orange-golda-och",
+      "Conference": "SEC",
+      "Opp_Win_Pct": 1.0,
+      "Opp_Opp_Win_Pct": 0.0,
+      "SOS": 0.6667,
+      "Games": [
+        {
+          "Opponent": "American History",
+          "Home": false,
+          "Date": "12/10",
+          "Won": false,
+          "PF": 65,
+          "PA": 26,
+          "Margin": 39,
+          "Opponent_Slug": "newark-american-history"
+        },
+        {
+          "Opponent": "Morristown-Beard",
+          "Home": true,
+          "Date": "12/14",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Technology",
+          "Home": true,
+          "Date": "12/15",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Barringer",
+          "Home": true,
+          "Date": "1/7",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Lab",
+          "Home": false,
+          "Date": "1/12",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Eagle Academy",
+          "Home": true,
+          "Date": "1/14",
+          "Opponent_Slug": "newark-eagle-academy"
+        },
+        {
+          "Opponent": "Kushner",
+          "Home": true,
+          "Date": "1/16",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Technology",
+          "Home": false,
+          "Date": "1/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Passaic Charter",
+          "Home": false,
+          "Date": "1/25",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Barringer",
+          "Home": false,
+          "Date": "1/26",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Nutley",
+          "Home": true,
+          "Date": "2/2",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Newark Lab",
+          "Home": true,
+          "Date": "2/9",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Eagle Academy",
+          "Home": false,
+          "Date": "2/18",
+          "Opponent_Slug": "newark-eagle-academy"
+        }
+      ],
+      "Opp_Win_Pct_Season": 1.0,
+      "Opp_Opp_Win_Pct_Season": 0.5833,
+      "SOS_Season": 0.8611
+    },
+    {
+      "Team": "South Hunterdon",
+      "Wins": 0,
+      "Losses": 1,
+      "GP": 1,
+      "Win_Pct": 0.0,
+      "PF": 24,
+      "PA": 63,
+      "Avg_Margin": -39.0,
+      "School_Slug": "lambertville-south-hunterdon",
+      "Conference": "Skyland",
+      "Opp_Win_Pct": 1.0,
+      "Opp_Opp_Win_Pct": 0.0,
+      "SOS": 0.6667,
+      "Games": [
+        {
+          "Opponent": "Princeton Day",
+          "Home": false,
+          "Date": "12/11",
+          "Won": false,
+          "PF": 63,
+          "PA": 24,
+          "Margin": 39,
+          "Opponent_Slug": "princeton-princeton-day"
+        },
+        {
+          "Opponent": "Belvidere",
+          "Home": true,
+          "Date": "12/15",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Bound Brook",
+          "Home": true,
+          "Date": "12/17",
+          "Opponent_Slug": "bound-brook-bound-brook"
+        },
+        {
+          "Opponent": "New Egypt",
+          "Home": false,
+          "Date": "12/19",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Delaware Valley",
+          "Home": false,
+          "Date": "12/22",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Nottingham",
+          "Home": false,
+          "Date": "12/29",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "College Achieve Central",
+          "Home": false,
+          "Date": "1/5",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Voorhees",
+          "Home": true,
+          "Date": "1/7",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "West Windsor-Plainsboro North",
+          "Home": true,
+          "Date": "1/9",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Manville",
+          "Home": false,
+          "Date": "1/12",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Belvidere",
+          "Home": false,
+          "Date": "1/14",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "North Warren",
+          "Home": true,
+          "Date": "1/16",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Bound Brook",
+          "Home": false,
+          "Date": "1/19",
+          "Opponent_Slug": "bound-brook-bound-brook"
+        },
+        {
+          "Opponent": "College Achieve Central",
+          "Home": true,
+          "Date": "1/21",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Warren Hills",
+          "Home": true,
+          "Date": "1/23",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Voorhees",
+          "Home": false,
+          "Date": "1/26",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Bernards",
+          "Home": true,
+          "Date": "2/2",
+          "Opponent_Slug": "bernardsville-bernards"
+        },
+        {
+          "Opponent": "Lenape Valley",
+          "Home": true,
+          "Date": "2/6",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Manville",
+          "Home": true,
+          "Date": "2/9",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Florence",
+          "Home": false,
+          "Date": "2/13",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Somerset Tech",
+          "Home": true,
+          "Date": "2/17",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "New Hope-Solebury (PA)",
+          "Home": false,
+          "Date": "2/19",
+          "Opponent_Slug": null,
+          "National": true
+        }
+      ],
+      "Opp_Win_Pct_Season": 1.0,
+      "Opp_Opp_Win_Pct_Season": 0.3333,
+      "SOS_Season": 0.7778
+    },
+    {
+      "Team": "Saddle River Day",
+      "Wins": 0,
+      "Losses": 1,
+      "GP": 1,
+      "Win_Pct": 0.0,
+      "PF": 34,
+      "PA": 79,
+      "Avg_Margin": -45.0,
+      "School_Slug": "saddle-river-saddle-river-day",
+      "Conference": "NJIC",
+      "Opp_Win_Pct": 1.0,
+      "Opp_Opp_Win_Pct": 0.0,
+      "SOS": 0.6667,
+      "Games": [
+        {
+          "Opponent": "Newark Tech",
+          "Home": true,
+          "Date": "12/8",
+          "Won": false,
+          "PF": 79,
+          "PA": 34,
+          "Margin": 45,
+          "Opponent_Slug": "newark-newark-tech"
+        },
+        {
+          "Opponent": "Montclair Kimberley",
+          "Home": false,
+          "Date": "12/11",
+          "Won": false,
+          "PF": 70,
+          "PA": 51,
+          "Margin": 19,
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Harrison",
+          "Home": true,
+          "Date": "12/15",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Park Ridge",
+          "Home": false,
+          "Date": "12/16",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "North Arlington",
+          "Home": false,
+          "Date": "12/18",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Weehawken",
+          "Home": false,
+          "Date": "12/21",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "River Dell",
+          "Home": false,
+          "Date": "12/26",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Rutherford",
+          "Home": true,
+          "Date": "1/4",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Manchester Regional",
+          "Home": true,
+          "Date": "1/6",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Cresskill",
+          "Home": false,
+          "Date": "1/8",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Glen Rock",
+          "Home": false,
+          "Date": "1/11",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "North Arlington",
+          "Home": true,
+          "Date": "1/13",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Weehawken",
+          "Home": true,
+          "Date": "1/15",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Paterson Charter",
+          "Home": true,
+          "Date": "1/20",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Northern Highlands",
+          "Home": true,
+          "Date": "1/21",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Rutherford",
+          "Home": false,
+          "Date": "1/22",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Franklin School (Jersey City)",
+          "Home": true,
+          "Date": "1/29",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Manchester Regional",
+          "Home": false,
+          "Date": "2/1",
+          "Opponent_Slug": null,
+          "National": true
+        },
+        {
+          "Opponent": "Cresskill",
+          "Home": true,
+          "Date": "2/3",
+          "Opponent_Slug": null,
+          "National": true
+        }
+      ],
+      "Opp_Win_Pct_Season": 1.0,
+      "Opp_Opp_Win_Pct_Season": 0.2,
+      "SOS_Season": 0.7333
+    }
+  ]
+}
